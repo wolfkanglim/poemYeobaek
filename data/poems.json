@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "v-01",
+      "type": "video",
+      "title": "별이 되는 밤",
+      "body": "해가 지면\n말들이 먼저 잠든다\n\n내가 아끼던 한 줄이\n창문 너머로 떠오른다\n\n작은 빛이 되어\n누군가의 밤을\n천천히 덥히는 동안\n\n나는 다시\n쓰기 위해 숨을 쉰다",
+      "createdAt": "2026-10-04T21:10:00.000Z",
+      "style": {
+        "font": "batang",
+        "background": "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1400&q=80",
+        "music": "ambient:night",
+        "border": "gold",
+        "effect": "typewriter",
+        "duration": 12
+      }
+    },
+    {
+      "id": "v-02",
+      "type": "video",
+      "title": "창가의 접힌 저녁",
+      "body": "저녁이 접힐 때\n종이 한 장이\n바람을 기다린다\n\n쉼표 하나가\n여백을 넘지 못하고\n머뭇거리는 사이\n\n멀리서 누군가\n등불을 켠다",
+      "createdAt": "2026-10-18T19:40:00.000Z",
+      "style": {
+        "font": "serif",
+        "background": "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=80",
+        "music": "ambient:wave",
+        "border": "thin",
+        "effect": "fade",
+        "duration": 14
+      }
+    },
+    {
+      "id": "c-01",
+      "type": "video",
+      "title": "쉼표",
+      "body": "문장을 멈추면\n그 자리에\n숲이 자란다\n\n다시 쓰기 전까지\n아무도\n지나가지 않는 길",
+      "createdAt": "2026-11-02T08:20:00.000Z",
+      "style": {
+        "font": "sans",
+        "background": "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1400&q=80",
+        "music": "",
+        "border": "frame",
+        "effect": "shimmer",
+        "duration": 12
+      }
+    },
+    {
+      "id": "c-02",
+      "type": "video",
+      "title": "여백의 온도",
+      "body": "호수 위에\n내려앉은 문장 하나\n\n손을 대면 흩어질까\n오래도록\n가만히 두었다",
+      "createdAt": "2026-11-11T14:05:00.000Z",
+      "style": {
+        "font": "dodum",
+        "background": "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1400&q=80",
+        "music": "ambient:wave",
+        "border": "ornate",
+        "effect": "parallax",
+        "duration": 12
+      }
+    },
+    {
+      "id": "c-03",
+      "type": "video",
+      "title": "등불",
+      "body": "도시가 꺼진 뒤에도\n창 하나가\n말을 걸어온다\n\n꺼지지 않는\n작은 문장이\n나를 부른다",
+      "createdAt": "2026-11-21T22:30:00.000Z",
+      "style": {
+        "font": "serif",
+        "background": "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1400&q=80",
+        "music": "",
+        "border": "thin",
+        "effect": "fade",
+        "duration": 12
+      }
+    }
+  ]
+}

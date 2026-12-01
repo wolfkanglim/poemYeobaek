@@ -1,0 +1,19 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# Dependencies / tooling
+node_modules/
+npm-debug.log*
+
+# Local secrets and env files
+.env
+.env.*
+*.local
+
+# Local server output
+dist/
+.cache/

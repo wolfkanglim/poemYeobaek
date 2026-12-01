@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="시를 쓰고, 다듬고, 단어가 별이 되는 3D 공간에서 시평을 나누는 곳" />
+  <meta name="theme-color" content="#070a11" />
+  <title>여백 — 시를 위한 공간</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/+esm"
+    }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#showcase">본문 바로가기</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="#home" aria-label="여백 홈">
+        <span class="brand__mark" aria-hidden="true">✦</span>
+        <span class="brand__name">여백</span>
+        <span class="brand__sub">POETRY SPACE</span>
+      </a>
+      <nav class="site-nav" aria-label="주 메뉴">
+        <a href="#write">시 쓰기</a>
+        <a href="#comments">시평</a>
+        <a href="#library">보관함</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero" id="home">
+      <div class="hero__canvas" id="hero-canvas" aria-hidden="true"></div>
+      <div class="hero__glow" aria-hidden="true"></div>
+      <div class="container hero__inner">
+        <p class="eyebrow"><span class="eyebrow__line"></span> A SPACE FOR POEMS</p>
+        <h1>시를 쓰면<br /><em>별이 됩니다.</em></h1>
+        <p class="hero__lead">
+          한 줄의 시를 을 적어 내려가면 단어가 흩어져 별들이 되고, 다시 하나의 문장으로 모여 시가 됩니다<div class=""></div><br class="desktop-only" />
+          시가 흐르는 영상과 카드를 감상하고, 시평을 나눠 보세요.
+        </p>
+        <div class="hero__actions">
+          <a class="btn btn--primary btn--lg" href="#showcase">작품 보기 <span aria-hidden="true">→</span></a>
+          <a class="btn btn--ghost btn--lg" href="#library">보관함 보기</a>
+        </div>
+        <p class="hero__hint"><span aria-hidden="true">✧</span> 마우스를 움직이면 단어들이 반응합니다</p>
+      </div>
+      <a class="scroll-cue" href="#showcase" aria-label="작품 섹션으로 이동"><span aria-hidden="true">↓</span></a>
+    </section>
+
+    <!-- SHOWCASE -->
+    <section class="section showcase" id="showcase">
+      <div class="container">
+        <div class="section__head section__head--row">
+          <div>
+            <p class="section__kicker">01 — SHOWCASE</p>
+            <h2>시가 흐르는 영상</h2>
+            <p>작품이 천천히 회전합니다. 마음에 드는 영상을 선택해 감상해 보세요.</p>
+          </div>
+          <span class="showcase__count" id="showcase-count"></span>
+        </div>
+
+        <div class="showcase__stage">
+          <button class="carousel__nav carousel__nav--prev" id="carousel-prev" type="button" aria-label="이전 영상">‹</button>
+          <div class="carousel" id="carousel" role="region" aria-roledescription="carousel" aria-label="시 영상 캐러셀" tabindex="0"></div>
+          <button class="carousel__nav carousel__nav--next" id="carousel-next" type="button" aria-label="다음 영상">›</button>
+        </div>
+
+        <div class="showcase__foot">
+          <div class="carousel__dots" id="carousel-dots" aria-label="영상 선택"></div>
+          <div class="showcase__controls">
+            <button class="btn btn--ghost btn--sm" id="carousel-toggle" type="button" aria-pressed="false">자동 회전 멈춤</button>
+            <button class="btn btn--ghost btn--sm" id="carousel-sound" type="button" aria-pressed="false">소리 켜기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GALLERY -->
+    <section class="section section--alt" id="gallery">
+      <div class="container">
+        <div class="section__head section__head--row">
+          <div>
+            <p class="section__kicker">02 — POEMS</p>
+            <h2>시 카드</h2>
+            <p>카드를 누르면 배경 그림과 함께 시 전문이 화면에 펼쳐집니다.</p>
+          </div>
+          <div class="gallery__nav">
+            <span class="showcase__count" id="gallery-count"></span>
+          </div>
+        </div>
+        <div class="gallery__rail" id="gallery-rail"></div>
+      </div>
+    </section>
+
+    <!-- STUDIO (hidden layer) -->
+    <section class="section" id="write">
+      <div class="container">
+        <div class="section__head section__head--row">
+          <div>
+            <p class="section__kicker">03 — STUDIO</p>
+            <h2>시 스튜디오</h2>
+            <p>관리자와 주인만 여는 공간입니다. 시를 다듬고 카드·영상으로 발행할 수 있습니다.</p>
+          </div>
+          <span class="studio__status" id="studio-status">잠김</span>
+        </div>
+
+        <div class="panel studio-lock" id="studio-lock">
+          <p class="studio-lock__icon" aria-hidden="true">✦</p>
+          <h3>관리자 전용 공간</h3>
+          <p class="muted small"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Y</kbd>로 잠금을 해제하세요.</p>
+          <form class="studio-lock__form" id="studio-unlock-form">
+            <label class="sr-only" for="studio-passcode">스튜디오 비밀번호</label>
+            <input id="studio-passcode" type="password" autocomplete="off" placeholder="비밀번호" />
+            <button class="btn btn--primary btn--sm" type="submit">열기</button>
+          </form>
+        </div>
+
+        <div class="studio-body" id="studio-body" hidden>
+          <div class="editor-grid">
+            <article class="panel editor">
+              <div class="panel__head">
+                <h3><span class="step">1</span> 원고</h3>
+                <span class="panel__meta" id="stats">0줄 · 0자</span>
+              </div>
+
+              <div class="editor__tools">
+                <label class="btn btn--ghost btn--sm" for="file-input">파일 올리기</label>
+                <input id="file-input" type="file" accept=".txt,.md,text/plain,text/markdown" hidden />
+                <button class="btn btn--ghost btn--sm" id="sample-btn" type="button">예시 시</button>
+                <button class="btn btn--ghost btn--sm" id="clear-btn" type="button">지우기</button>
+              </div>
+
+              <div class="mode-row">
+                <span class="mode-row__label">정리 모드</span>
+                <div class="segmented segmented--sm" role="group" aria-label="정리 모드 선택">
+                  <button class="segmented__btn is-active" type="button" data-mode="local">로컬</button>
+                  <button class="segmented__btn" type="button" data-mode="ai">AI</button>
+                  <button class="segmented__btn" type="button" data-mode="both">함께</button>
+                </div>
+              </div>
+
+              <label class="sr-only" for="poem-input">시 입력란</label>
+              <textarea id="poem-input" spellcheck="false" placeholder="여기에 시를 적어 주세요.&#10;&#10;빈 줄로 연을 구분할 수 있어요."></textarea>
+
+              <div class="editor__foot">
+                <span class="muted small">입력과 동시에 3D 단어가 갱신됩니다</span>
+                <button class="btn btn--primary" id="format-btn" type="button">시 정리하기</button>
+              </div>
+            </article>
+
+            <article class="panel preview">
+              <div class="panel__head">
+                <h3><span class="step">2</span> 미리보기</h3>
+                <span class="panel__meta" id="preview-meta">정리 대기 중</span>
+              </div>
+
+              <div class="segmented" role="tablist" aria-label="미리보기 종류">
+                <button class="segmented__btn is-active" type="button" role="tab" data-tab="formatted" aria-selected="true">정리본</button>
+                <button class="segmented__btn" type="button" role="tab" data-tab="original" aria-selected="false">원문</button>
+                <button class="segmented__btn" type="button" role="tab" data-tab="ai" aria-selected="false">AI 제안</button>
+              </div>
+
+              <div class="preview__body">
+                <div class="tab-panel is-active" id="tab-formatted" role="tabpanel">
+                  <h4 class="poem-title" id="preview-title">제목 없는 시</h4>
+                  <div class="poem-text" id="preview-formatted"></div>
+                </div>
+                <div class="tab-panel" id="tab-original" role="tabpanel" hidden>
+                  <div class="poem-text poem-text--muted" id="preview-original"></div>
+                </div>
+                <div class="tab-panel" id="tab-ai" role="tabpanel" hidden>
+                  <div class="poem-text poem-text--ai" id="preview-ai">아직 AI 제안이 없습니다. ‘AI’ 또는 ‘함께’ 모드에서 시를 정리해 보세요.</div>
+                </div>
+              </div>
+
+              <div class="preview__actions">
+                <button class="btn btn--primary btn--sm" id="visualize-btn" type="button">3D로 띄우기</button>
+                <button class="btn btn--ghost btn--sm" id="save-poem-btn" type="button">보관함에 저장</button>
+                <button class="btn btn--ghost btn--sm" id="restore-btn" type="button" hidden>원문 복원</button>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel studio-compose">
+            <div class="panel__head">
+              <h3><span class="step">3</span> 발행 설정</h3>
+              <span class="panel__meta" id="publish-meta">카드로 발행 준비</span>
+            </div>
+
+            <div class="compose-grid">
+              <label class="compose-field">
+                <span>제목</span>
+                <input id="compose-title" type="text" maxlength="60" placeholder="시 제목" />
+              </label>
+              <div class="compose-field">
+                <span>작품 형태</span>
+                <div class="segmented segmented--sm" id="compose-type" role="group" aria-label="작품 형태 선택">
+                  <button class="segmented__btn" type="button" data-publish-type="card">카드</button>
+                  <button class="segmented__btn is-active" type="button" data-publish-type="video">영상</button>
+                </div>
+              </div>
+              <label class="compose-field compose-field--wide">
+                <span>발행할 시 본문</span>
+                <textarea id="compose-body" rows="7" spellcheck="false" placeholder="‘시 정리하기’를 누르면 정리본이 자동으로 채워집니다."></textarea>
+              </label>
+              <label class="compose-field">
+                <span>폰트</span>
+                <select id="compose-font">
+                  <option value="serif">Noto Serif KR</option>
+                  <option value="sans">Noto Sans KR</option>
+                  <option value="batang">Gowun Batang</option>
+                  <option value="dodum">Gowun Dodum</option>
+                </select>
+              </label>
+              <label class="compose-field">
+                <span>보더 스타일</span>
+                <select id="compose-border">
+                  <option value="none">없음</option>
+                  <option value="thin">가는 선</option>
+                  <option value="gold">금색 이중선</option>
+                  <option value="frame">액자</option>
+                  <option value="ornate">장식 액자</option>
+                </select>
+              </label>
+              <label class="compose-field">
+                <span>효과</span>
+                <select id="compose-effect">
+                  <option value="fade">페이드</option>
+                  <option value="typewriter">타자기</option>
+                  <option value="parallax">패럴랙스</option>
+                  <option value="shimmer">반짝임</option>
+                </select>
+              </label>
+              <label class="compose-field">
+                <span>재생 시간(초)</span>
+                <input id="compose-duration" type="number" min="4" max="60" value="12" />
+              </label>
+              <label class="compose-field">
+                <span>배경 그림 프리셋</span>
+                <select id="compose-bg-preset"></select>
+              </label>
+              <label class="compose-field">
+                <span>배경 그림 URL (직접 입력 시 우선)</span>
+                <input id="compose-bg-url" type="url" placeholder="https://..." />
+              </label>
+              <label class="compose-field">
+                <span>배경 음악 프리셋</span>
+                <select id="compose-music-preset"></select>
+              </label>
+              <label class="compose-field">
+                <span>음악 URL (직접 입력 시 우선)</span>
+                <input id="compose-music-url" type="url" placeholder="https://... (선택)" />
+              </label>
+            </div>
+
+            <div class="compose-preview" id="compose-preview" aria-label="발행 미리보기"></div>
+
+            <div class="compose-actions">
+              <button class="btn btn--ghost btn--sm" id="draft-save-btn" type="button">초안 저장</button>
+              <button class="btn btn--primary btn--sm" id="publish-btn" type="button">발행 JSON 다운로드</button>
+              <button class="btn btn--ghost btn--sm" id="reset-publish-btn" type="button">샘플로 되돌리기</button>
+              <button class="btn btn--ghost btn--sm" id="studio-lock-btn" type="button">잠그기</button>
+            </div>
+          </article>
+
+          <details class="settings" id="ai-settings">
+            <summary>
+              <span>AI 설정 <span class="muted small">— 무료 API 키로 시평·다듬기 사용</span></span>
+              <span class="settings__chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="settings__body">
+              <p class="muted small">
+                키는 이 브라우저(localStorage)에만 저장되며 별도 서버로 전송되지 않습니다. 무료 키는
+                <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 발급할 수 있습니다.
+                키가 없으면 로컬 정리만 사용됩니다. ‘AI’ 모드는 시평을, ‘함께’ 모드는 다듬기 제안을 받습니다.
+              </p>
+              <div class="settings__row">
+                <label for="api-key">API 키</label>
+                <div class="inline">
+                  <input id="api-key" type="password" autocomplete="off" placeholder="AIza..." />
+                  <button class="btn btn--ghost btn--sm" id="save-key-btn" type="button">저장</button>
+                  <button class="btn btn--ghost btn--sm" id="clear-key-btn" type="button">삭제</button>
+                </div>
+              </div>
+              <div class="settings__row">
+                <label for="model-select">모델</label>
+                <select id="model-select">
+                  <option value="gemini-2.0-flash">gemini-2.0-flash (무료)</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash (무료)</option>
+                </select>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMENTS -->
+    <section class="section" id="comments">
+      <div class="container">
+        <div class="section__head">
+          <p class="section__kicker">04 — RESPONSE</p>
+          <h2>선택한 작품의 시평</h2>
+          <p>영상이나 카드를 선택하면 그 작품에 시평을 남길 수 있습니다. 시평은 이 브라우저에 저장됩니다.</p>
+        </div>
+
+        <div class="panel comments">
+          <div class="comments__head">
+            <h3 id="comment-poem-title">작품을 선택해 주세요</h3>
+            <span class="panel__meta" id="comment-count">시평 0개</span>
+          </div>
+
+          <form class="comment-form" id="comment-form">
+            <label class="sr-only" for="comment-author">이름</label>
+            <input id="comment-author" type="text" maxlength="20" placeholder="이름 (비워 두면 익명)" autocomplete="name" />
+            <label class="sr-only" for="comment-text">시평</label>
+            <textarea id="comment-text" maxlength="500" rows="3" placeholder="이 시에서 느낀 것을 적어 주세요."></textarea>
+            <div class="comment-form__foot">
+              <span class="muted small" id="comment-limit">0 / 500</span>
+              <button class="btn btn--primary btn--sm" type="submit">시평 남기기</button>
+            </div>
+          </form>
+
+          <ul class="comment-list" id="comment-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIBRARY -->
+    <section class="section section--alt" id="library">
+      <div class="container">
+        <div class="section__head section__head--row">
+          <div>
+            <p class="section__kicker">05 — ARCHIVE</p>
+            <h2>보관함</h2>
+            <p>정리한 시는 이 브라우저에 저장됩니다. 공개 발행과는 별개입니다.</p>
+          </div>
+          <button class="btn btn--ghost btn--sm" id="download-all-btn" type="button">전체 내보내기</button>
+        </div>
+        <div class="library-grid" id="library-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <div>
+        <span class="brand__mark" aria-hidden="true">✦</span>
+        <strong>여백</strong>
+        <p class="muted small">시가 숨 쉬는 만큼, 여백도 남겨 둡니다.</p>
+      </div>
+      <p class="muted small">
+        Three.js · WebGL · GSAP · Google Fonts · 무료 API — 모두 무료 도구로 만들었습니다.
+      </p>
+    </div>
+  </footer>
+
+  <dialog class="poem-modal" id="poem-modal" aria-labelledby="poem-modal-title">
+    <div class="poem-modal__inner">
+      <button class="poem-modal__close" id="poem-modal-close" type="button" aria-label="닫기">×</button>
+      <div class="poem-modal__layout">
+        <div class="poem-modal__visual" id="poem-modal-visual"></div>
+        <div class="poem-modal__body">
+          <p class="poem-modal__kicker" id="poem-modal-kicker">POEM</p>
+          <h2 id="poem-modal-title">제목 없는 시</h2>
+          <p class="poem-modal__meta" id="poem-modal-meta"></p>
+          <div class="poem-modal__text" id="poem-modal-text"></div>
+          <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
+          <div class="poem-modal__comments">
+            <h3>시평</h3>
+            <form class="poem-modal__form" id="poem-modal-comment-form">
+              <label class="sr-only" for="poem-modal-comment-author">이름</label>
+              <input id="poem-modal-comment-author" type="text" maxlength="20" placeholder="이름 (익명 가능)" />
+              <label class="sr-only" for="poem-modal-comment-input">시평</label>
+              <textarea id="poem-modal-comment-input" maxlength="500" rows="2" placeholder="감상을 적어 주세요."></textarea>
+              <button class="btn btn--primary btn--sm" type="submit">남기기</button>
+            </form>
+            <span class="panel__meta" id="poem-modal-comment-count"></span>
+            <ul class="comment-list" id="poem-modal-comment-list"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <p style="padding:24px;text-align:center">이 사이트는 JavaScript가 필요합니다.</p>
+  </noscript>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

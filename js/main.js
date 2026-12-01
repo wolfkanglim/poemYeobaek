@@ -1,0 +1,572 @@
+/* 여백 — 앱 초기화 및 이벤트 배선 */
+
+import { formatPoem, readPoemFile, downloadText, SAMPLE_POEM } from './poem.js';
+import { getSettings, saveSettings, clearKey, hasKey, requestAi } from './ai.js';
+import { listPoems, getPoem, savePoem, removePoem, exportPoems } from './library.js';
+import { loadPublished, listItemComments, addItemComment, removeItemComment } from './data.js';
+import { createCarousel } from './carousel.js';
+import { createGallery, createViewer } from './gallery.js';
+import { initStudio } from './studio.js';
+import { isUnlocked } from './auth.js';
+
+const $ = (id) => document.getElementById(id);
+const dom = {
+  header: document.querySelector('.site-header'),
+  input: $('poem-input'),
+  file: $('file-input'),
+  stats: $('stats'),
+  previewMeta: $('preview-meta'),
+  previewTitle: $('preview-title'),
+  previewFormatted: $('preview-formatted'),
+  previewOriginal: $('preview-original'),
+  previewAi: $('preview-ai'),
+  aiSettings: $('ai-settings'),
+  apiKey: $('api-key'),
+  modelSelect: $('model-select'),
+  commentPoemTitle: $('comment-poem-title'),
+  commentCount: $('comment-count'),
+  commentForm: $('comment-form'),
+  commentAuthor: $('comment-author'),
+  commentText: $('comment-text'),
+  commentLimit: $('comment-limit'),
+  commentList: $('comment-list'),
+  libraryGrid: $('library-grid'),
+  showcaseCount: $('showcase-count'),
+  galleryCount: $('gallery-count'),
+  toast: $('toast'),
+};
+
+const state = {
+  raw: '',
+  original: '',
+  formatted: null,
+  aiText: '',
+  mode: 'local',
+  fx: null,
+  catalog: [],
+  selected: null,
+};
+
+let toastTimer = null;
+let visualizeTimer = null;
+let carousel = null;
+let gallery = null;
+let viewer = null;
+let studio = null;
+
+function toast(message, isError = false) {
+  dom.toast.textContent = message;
+  dom.toast.classList.toggle('is-error', isError);
+  dom.toast.classList.add('is-visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dom.toast.classList.remove('is-visible'), 3600);
+}
+
+function updateStats() {
+  const text = state.raw;
+  const lines = text.split('\n').filter((line) => line.trim()).length;
+  const chars = text.replace(/\s/g, '').length;
+  dom.stats.textContent = `${lines}줄 · ${chars}자`;
+}
+
+function renderLines(container, lines, changed) {
+  container.replaceChildren();
+  if (!lines || !lines.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = '아직 내용이 없습니다.';
+    container.appendChild(empty);
+    return;
+  }
+  lines.forEach((line, index) => {
+    const span = document.createElement('span');
+    span.className = 'poem-line';
+    if (changed && changed[index]) span.classList.add('poem-line--changed');
+    span.textContent = line;
+    container.appendChild(span);
+  });
+}
+
+function renderPreview() {
+  const formatted = state.formatted;
+  if (!formatted) return;
+
+  dom.previewTitle.textContent = formatted.title;
+  renderLines(dom.previewFormatted, formatted.body, formatted.changed);
+  renderLines(dom.previewOriginal, (state.original || '').split('\n'));
+  dom.previewMeta.textContent = `${formatted.stanzas}연 · ${formatted.lines}줄 · ${formatted.chars}자`;
+}
+
+function refresh() {
+  state.formatted = formatPoem(state.raw);
+  renderPreview();
+  updateStats();
+  clearTimeout(visualizeTimer);
+  visualizeTimer = setTimeout(visualize, 350);
+}
+
+function visualize() {
+  if (!state.fx) return;
+  state.fx.setText(state.formatted?.text || state.raw || '시를 적어 주세요');
+}
+
+function selectTab(name) {
+  document.querySelectorAll('[data-tab]').forEach((button) => {
+    const active = button.dataset.tab === name;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    const active = panel.id === `tab-${name}`;
+    panel.hidden = !active;
+    panel.classList.toggle('is-active', active);
+  });
+}
+
+function selectMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll('[data-mode]').forEach((button) => {
+    button.classList.toggle('is-active', button.dataset.mode === mode);
+  });
+}
+
+async function runAi() {
+  if (!hasKey()) {
+    dom.previewAi.textContent = 'API 키가 없습니다. 아래 AI 설정에서 무료 키를 입력해 주세요.';
+    dom.aiSettings.open = true;
+    toast('AI 키가 없습니다. AI 설정에서 무료 키를 입력해 주세요.', true);
+    return;
+  }
+
+  const mode = state.mode === 'ai' ? 'critique' : 'polish';
+  dom.previewAi.textContent = 'AI가 시를 읽고 있습니다…';
+  selectTab('ai');
+
+  try {
+    const text = await requestAi({ poem: state.formatted?.text || state.raw, mode });
+    state.aiText = text;
+    dom.previewAi.textContent = text;
+    toast(mode === 'polish' ? '다듬기 제안을 받았습니다.' : '시평을 받았습니다.');
+  } catch (error) {
+    dom.previewAi.textContent = `제안을 가져오지 못했습니다.\n${error.message}`;
+    toast(error.message, true);
+  }
+}
+
+function formatCurrent() {
+  if (!state.raw.trim()) {
+    toast('시를 먼저 적어 주세요.', true);
+    return;
+  }
+  state.original = state.raw;
+  $('restore-btn').hidden = true;
+  state.formatted = formatPoem(state.raw);
+  renderPreview();
+  updateStats();
+  studio?.setBody(state.formatted.text);
+  clearTimeout(visualizeTimer);
+  visualize();
+
+  if (state.mode === 'local') {
+    state.aiText = '';
+    dom.previewAi.textContent = '아직 AI 제안이 없습니다. ‘AI’ 또는 ‘함께’ 모드에서 시를 정리해 보세요.';
+    toast('시를 정리했습니다.');
+  } else {
+    runAi();
+  }
+}
+
+function setPoemText(text, message) {
+  dom.input.value = text;
+  state.raw = text;
+  state.original = text;
+  $('restore-btn').hidden = true;
+  refresh();
+  studio?.setBody(state.formatted?.text || text);
+  visualize();
+  if (message) toast(message);
+}
+
+/* ---------------- 시평 (작품 ID 기반) ---------------- */
+function renderThread(listEl, poemId, options = {}) {
+  const { countElement, onCount } = options;
+  const items = listItemComments(poemId);
+
+  if (countElement) countElement.textContent = `시평 ${items.length}개`;
+  if (onCount) onCount(items.length);
+  listEl.replaceChildren();
+
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.className = 'empty-state';
+    li.textContent = '아직 시평이 없습니다. 첫 번째 감상을 남겨 보세요.';
+    listEl.appendChild(li);
+    return;
+  }
+
+  items.forEach((item) => {
+    const li = document.createElement('li');
+    li.className = 'comment-item';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'comment-avatar';
+    avatar.textContent = item.author.slice(0, 1);
+
+    const body = document.createElement('div');
+    body.className = 'comment-body';
+    const meta = document.createElement('div');
+    meta.className = 'comment-body__meta';
+    const author = document.createElement('strong');
+    author.textContent = item.author;
+    const time = document.createElement('time');
+    time.dateTime = new Date(item.createdAt).toISOString();
+    time.textContent = new Date(item.createdAt).toLocaleString('ko-KR', {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+    meta.append(author, time);
+    const text = document.createElement('p');
+    text.className = 'comment-body__text';
+    text.textContent = item.text;
+    body.append(meta, text);
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'comment-delete';
+    del.textContent = '삭제';
+    del.setAttribute('aria-label', `${item.author}의 시평 삭제`);
+    del.addEventListener('click', () => {
+      removeItemComment(poemId, item.id);
+      renderThread(listEl, poemId, options);
+      toast('시평을 삭제했습니다.');
+    });
+
+    li.append(avatar, body, del);
+    listEl.appendChild(li);
+  });
+}
+
+function selectPoem(item) {
+  state.selected = item;
+  dom.commentPoemTitle.textContent = item.title;
+  renderThread(dom.commentList, item.id, { countElement: dom.commentCount });
+}
+
+function openPoem(item) {
+  selectPoem(item);
+  viewer?.open(item);
+}
+
+/* ---------------- 보관함 ---------------- */
+function renderLibrary() {
+  const items = listPoems();
+  dom.libraryGrid.replaceChildren();
+
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'panel empty-state';
+    empty.style.gridColumn = '1 / -1';
+    empty.textContent = '보관된 시가 없습니다. 시를 정리한 뒤 “보관함에 저장”을 눌러 보세요.';
+    dom.libraryGrid.appendChild(empty);
+    return;
+  }
+
+  items.forEach((item) => {
+    const card = document.createElement('article');
+    card.className = 'lib-card';
+
+    const title = document.createElement('h3');
+    title.className = 'lib-card__title';
+    title.textContent = item.title;
+    const meta = document.createElement('p');
+    meta.className = 'lib-card__meta';
+    meta.textContent = new Date(item.createdAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+    const excerpt = document.createElement('p');
+    excerpt.className = 'lib-card__excerpt';
+    excerpt.textContent = item.formatted || item.text || '';
+    const actions = document.createElement('div');
+    actions.className = 'lib-card__actions';
+
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'btn btn--ghost btn--sm';
+    load.textContent = '불러오기';
+    load.addEventListener('click', () => {
+      const poem = getPoem(item.id);
+      if (!poem) return;
+      setPoemText(poem.original || poem.formatted || poem.text, '보관함에서 시를 불러왔습니다.');
+      document.getElementById('write').scrollIntoView({ behavior: 'smooth' });
+    });
+
+    const download = document.createElement('button');
+    download.type = 'button';
+    download.className = 'btn btn--ghost btn--sm';
+    download.textContent = '다운로드';
+    download.addEventListener('click', () => {
+      const name = (item.title || '제목 없는 시').replace(/[\\/:*?"<>|]/g, '').slice(0, 40);
+      downloadText(`${name}.txt`, item.formatted || item.text || '');
+      toast('텍스트 파일로 저장했습니다.');
+    });
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn--ghost btn--sm';
+    remove.textContent = '삭제';
+    remove.addEventListener('click', () => {
+      if (!window.confirm(`“${item.title}”을(를) 보관함에서 삭제할까요?`)) return;
+      removePoem(item.id);
+      renderLibrary();
+      toast('보관함에서 삭제했습니다.');
+    });
+
+    actions.append(load, download, remove);
+    card.append(title, meta, excerpt, actions);
+    dom.libraryGrid.appendChild(card);
+  });
+}
+
+/* ---------------- 공개 카탈로그 ---------------- */
+function applyCatalog(items) {
+  state.catalog = Array.isArray(items) ? items : [];
+  const videos = state.catalog.filter((item) => item.type === 'video');
+  dom.showcaseCount.textContent = `영상 ${videos.length}편`;
+  carousel?.setItems(videos);
+  gallery?.setItems(state.catalog);
+
+  if (!state.selected || !state.catalog.some((item) => item.id === state.selected.id)) {
+    state.selected = null;
+    dom.commentPoemTitle.textContent = '작품을 선택해 주세요';
+    dom.commentCount.textContent = '시평 0개';
+    dom.commentList.replaceChildren();
+    const empty = document.createElement('li');
+    empty.className = 'empty-state';
+    empty.textContent = '영상이나 카드를 선택하면 여기에 시평이 표시됩니다.';
+    dom.commentList.appendChild(empty);
+  }
+}
+
+async function initCatalog() {
+  const { items, source } = await loadPublished();
+  applyCatalog(items);
+  if (source === 'local') toast('로컬에서 발행한 작품을 표시하고 있습니다.');
+}
+
+/* ---------------- 3D 초기화 ---------------- */
+async function initFx() {
+  const container = $('hero-canvas');
+  try {
+    const module = await import('./particles.js');
+    state.fx = module.createParticles(container);
+  } catch (error) {
+    console.warn('WebGL 파티클을 사용할 수 없어 2D 연출로 대체합니다.', error);
+    try {
+      const fallback = await import('./fallback.js');
+      state.fx = fallback.createFallback(container);
+    } catch (inner) {
+      console.warn('2D 연출도 사용할 수 없습니다.', inner);
+    }
+  }
+  visualize();
+}
+
+/* ---------------- 이벤트 ---------------- */
+function wireEvents() {
+  window.addEventListener('scroll', () => {
+    dom.header.classList.toggle('is-scrolled', window.scrollY > 24);
+  }, { passive: true });
+
+  dom.input.addEventListener('input', () => {
+    state.raw = dom.input.value;
+    state.original = state.raw;
+    $('restore-btn').hidden = true;
+    refresh();
+  });
+
+  $('format-btn').addEventListener('click', formatCurrent);
+  $('visualize-btn').addEventListener('click', () => {
+    clearTimeout(visualizeTimer);
+    visualize();
+    document.getElementById('home').scrollIntoView({ behavior: 'smooth' });
+    toast('시를 3D 공간에 띄웠습니다.');
+  });
+
+  $('sample-btn').addEventListener('click', () => setPoemText(SAMPLE_POEM, '예시 시를 불러왔습니다.'));
+  $('clear-btn').addEventListener('click', () => {
+    setPoemText('', '입력란을 비웠습니다.');
+    dom.input.focus();
+  });
+
+  dom.file.addEventListener('change', async () => {
+    try {
+      const text = await readPoemFile(dom.file.files[0]);
+      setPoemText(text, '파일에서 시를 불러왔습니다.');
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      dom.file.value = '';
+    }
+  });
+
+  $('restore-btn').addEventListener('click', () => {
+    setPoemText(state.original, '원문으로 돌아왔습니다.');
+  });
+
+  $('save-poem-btn').addEventListener('click', () => {
+    if (!state.formatted || !state.formatted.body.length) {
+      toast('저장할 시가 없습니다.', true);
+      return;
+    }
+    const saved = savePoem({
+      title: state.formatted.title,
+      original: state.original,
+      formatted: state.formatted.body.join('\n'),
+      text: state.formatted.text,
+      stats: { lines: state.formatted.lines, chars: state.formatted.chars, stanzas: state.formatted.stanzas },
+    });
+    if (!saved) { toast('브라우저 저장 공간이 부족합니다.', true); return; }
+    renderLibrary();
+    toast('보관함에 저장했습니다.');
+  });
+
+  $('download-all-btn').addEventListener('click', () => {
+    const content = exportPoems();
+    if (!content) { toast('내보낼 시가 없습니다.', true); return; }
+    downloadText('여백-보관함.txt', content);
+    toast('보관함을 내보냈습니다.');
+  });
+
+  document.querySelectorAll('[data-tab]').forEach((button) => {
+    button.addEventListener('click', () => selectTab(button.dataset.tab));
+  });
+  document.querySelectorAll('[data-mode]').forEach((button) => {
+    button.addEventListener('click', () => selectMode(button.dataset.mode));
+  });
+
+  dom.commentText.addEventListener('input', () => {
+    dom.commentLimit.textContent = `${dom.commentText.value.length} / 500`;
+  });
+  dom.commentForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!state.selected) { toast('먼저 영상이나 카드를 선택해 주세요.', true); return; }
+    const text = dom.commentText.value.trim();
+    if (!text) { toast('시평을 적어 주세요.', true); return; }
+    const added = addItemComment(state.selected.id, { author: dom.commentAuthor.value, text });
+    if (!added) { toast('시평을 저장할 수 없습니다.', true); return; }
+    dom.commentText.value = '';
+    dom.commentLimit.textContent = '0 / 500';
+    renderThread(dom.commentList, state.selected.id, { countElement: dom.commentCount });
+    toast('시평을 남겼습니다.');
+  });
+
+  $('save-key-btn').addEventListener('click', () => {
+    saveSettings(dom.apiKey.value, dom.modelSelect.value);
+    toast(hasKey() ? 'API 키를 이 브라우저에 저장했습니다.' : '키를 입력해 주세요.', !hasKey());
+  });
+  $('clear-key-btn').addEventListener('click', () => {
+    clearKey();
+    dom.apiKey.value = '';
+    toast('저장된 API 키를 삭제했습니다.');
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey && event.shiftKey && (event.key === 'Y' || event.key === 'y')) {
+      event.preventDefault();
+      studio?.syncLock();
+      if (!isUnlocked()) $('studio-passcode').focus();
+      document.getElementById('write').scrollIntoView({ behavior: 'smooth' });
+    }
+  });
+
+  document.querySelector('.site-nav a[href="#write"]').addEventListener('click', () => {
+    if (!isUnlocked()) setTimeout(() => $('studio-passcode').focus(), 420);
+  });
+}
+
+function initSettings() {
+  const settings = getSettings();
+  dom.apiKey.value = settings.key;
+  dom.modelSelect.value = settings.model;
+}
+
+function init() {
+  initSettings();
+  wireEvents();
+  renderLibrary();
+  setPoemText(SAMPLE_POEM);
+
+  viewer = createViewer({
+    elements: {
+      dialog: $('poem-modal'),
+      close: $('poem-modal-close'),
+      visual: $('poem-modal-visual'),
+      kicker: $('poem-modal-kicker'),
+      title: $('poem-modal-title'),
+      meta: $('poem-modal-meta'),
+      text: $('poem-modal-text'),
+      sound: $('poem-modal-sound'),
+      commentForm: $('poem-modal-comment-form'),
+      commentAuthor: $('poem-modal-comment-author'),
+      commentInput: $('poem-modal-comment-input'),
+      commentList: $('poem-modal-comment-list'),
+      commentCount: $('poem-modal-comment-count'),
+    },
+    renderComments: renderThread,
+    onCommentAdded: (poemId, data) => addItemComment(poemId, data),
+    toast,
+  });
+
+  carousel = createCarousel({
+    root: $('carousel'),
+    dots: $('carousel-dots'),
+    prevBtn: $('carousel-prev'),
+    nextBtn: $('carousel-next'),
+    toggleBtn: $('carousel-toggle'),
+    soundBtn: $('carousel-sound'),
+    items: [],
+    onSelect: openPoem,
+  });
+
+  gallery = createGallery({
+    rail: $('gallery-rail'),
+    countElement: dom.galleryCount,
+    items: [],
+    onSelect: openPoem,
+  });
+
+  studio = initStudio({
+    elements: {
+      lockPanel: $('studio-lock'),
+      body: $('studio-body'),
+      status: $('studio-status'),
+      unlockForm: $('studio-unlock-form'),
+      passcode: $('studio-passcode'),
+      lockBtn: $('studio-lock-btn'),
+      titleInput: $('compose-title'),
+      bodyInput: $('compose-body'),
+      backgroundSelect: $('compose-bg-preset'),
+      backgroundInput: $('compose-bg-url'),
+      musicSelect: $('compose-music-preset'),
+      musicInput: $('compose-music-url'),
+      fontSelect: $('compose-font'),
+      borderSelect: $('compose-border'),
+      effectSelect: $('compose-effect'),
+      durationInput: $('compose-duration'),
+      typeButtons: Array.from(document.querySelectorAll('[data-publish-type]')),
+      preview: $('compose-preview'),
+      publishMeta: $('publish-meta'),
+      draftBtn: $('draft-save-btn'),
+      publishBtn: $('publish-btn'),
+      resetBtn: $('reset-publish-btn'),
+    },
+    toast,
+    getCatalog: () => state.catalog,
+    onPublished: applyCatalog,
+    onReset: initCatalog,
+  });
+
+  if (!$('compose-body').value.trim()) studio.setBody(state.formatted?.text || '');
+
+  initFx();
+  initCatalog();
+}
+
+init();
