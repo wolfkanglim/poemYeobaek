@@ -53,6 +53,18 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       ? (slideWidth + SLIDE_GAP) / (2 * Math.sin(Math.PI / total))
       : 160 + SLIDE_GAP;
 
+    // 3D 원근 확대로 활성 슬라이드가 무대 위로 튀어나오므로, 컨트롤이 가려지지 않도록 여백을 맞춥니다.
+    const stage = root.closest('.showcase__stage');
+    const showcase = root.closest('.showcase');
+    if (stage && showcase) {
+      const perspective = Number.parseFloat(getComputedStyle(stage).perspective);
+      const scale = Number.isFinite(perspective) && perspective > radius
+        ? perspective / (perspective - radius)
+        : 1;
+      const overhang = Math.max(0, stage.clientHeight * (scale - 1) / 2);
+      showcase.style.setProperty('--carousel-overhang', `${Math.ceil(overhang)}px`);
+    }
+
     slides.forEach((slide, index) => {
       let diff = index - current;
       if (total > 2 && diff > total / 2) diff -= total;
@@ -61,7 +73,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       const angle = diff * stepAngle;
       const scale = 1 - Math.min(distance, 4) * 0.045;
 
-      slide.style.transform = `rotateY(${angle}deg) translateZ(${radius}px) scale(${scale})`;
+      slide.style.transform = `translateY(-50%) rotateY(${angle}deg) translateZ(${radius}px) scale(${scale})`;
       slide.style.opacity = String(Math.max(0.14, 1 - distance * 0.24));
       slide.style.zIndex = String(100 - distance);
       slide.classList.toggle('is-active', diff === 0);
@@ -110,7 +122,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
     if (!catalog.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state carousel__empty';
-      empty.textContent = '등록된 영상이 없습니다. 스튜디오에서 첫 영상을 발행해 보세요.';
+      empty.textContent = '등록된 영상이 없습니다. “동영상 업로드” 버튼으로 첫 영상을 올려 보세요.';
       root.appendChild(empty);
       dots.replaceChildren();
       [prevBtn, nextBtn, toggleBtn, soundBtn].forEach((button) => { button.disabled = true; });
@@ -141,7 +153,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
 
       const badge = document.createElement('span');
       badge.className = 'carousel__badge';
-      badge.textContent = 'VIDEO';
+      badge.textContent = item.media ? 'UPLOAD' : 'VIDEO';
 
       const title = document.createElement('strong');
       title.textContent = item.title;

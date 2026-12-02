@@ -72,6 +72,13 @@
           <span class="showcase__count" id="showcase-count"></span>
         </div>
 
+        <div class="showcase__toolbar">
+          <div class="showcase__controls">
+            <button class="btn btn--ghost btn--sm" id="carousel-toggle" type="button" aria-pressed="false">자동 회전 멈춤</button>
+            <button class="btn btn--ghost btn--sm" id="carousel-sound" type="button" aria-pressed="false">소리 켜기</button>
+          </div>
+        </div>
+
         <div class="showcase__stage">
           <button class="carousel__nav carousel__nav--prev" id="carousel-prev" type="button" aria-label="이전 영상">‹</button>
           <div class="carousel" id="carousel" role="region" aria-roledescription="carousel" aria-label="시 영상 캐러셀" tabindex="0"></div>
@@ -80,10 +87,6 @@
 
         <div class="showcase__foot">
           <div class="carousel__dots" id="carousel-dots" aria-label="영상 선택"></div>
-          <div class="showcase__controls">
-            <button class="btn btn--ghost btn--sm" id="carousel-toggle" type="button" aria-pressed="false">자동 회전 멈춤</button>
-            <button class="btn btn--ghost btn--sm" id="carousel-sound" type="button" aria-pressed="false">소리 켜기</button>
-          </div>
         </div>
       </div>
     </section>
@@ -115,6 +118,14 @@
             <p>관리자와 주인만 여는 공간입니다. 시를 다듬고 카드·영상으로 발행할 수 있습니다.</p>
           </div>
           <span class="studio__status" id="studio-status">잠김</span>
+        </div>
+
+        <div class="studio__upload">
+          <button class="btn btn--primary btn--sm" id="video-upload-btn" type="button">동영상 업로드</button>
+          <input id="video-upload-input" type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,video/*" hidden />
+          <p class="studio__upload-note" id="video-upload-note">
+            MP4(H.264) · WebM · MOV 파일을 업로드할 수 있습니다. 업로드한 영상은 이 브라우저에만 저장되며, 작품을 열면 공유 · 다운로드 · YouTube 업로드 버튼이 나타납니다.
+          </p>
         </div>
 
         <div class="panel studio-lock" id="studio-lock">
@@ -378,7 +389,14 @@
           <h2 id="poem-modal-title">제목 없는 시</h2>
           <p class="poem-modal__meta" id="poem-modal-meta"></p>
           <div class="poem-modal__text" id="poem-modal-text"></div>
-          <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
+          <div class="poem-modal__actions">
+            <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
+            <button class="btn btn--ghost btn--sm" id="poem-modal-share" type="button" hidden>공유</button>
+            <button class="btn btn--ghost btn--sm" id="poem-modal-download" type="button" hidden>다운로드</button>
+            <button class="btn btn--ghost btn--sm" id="poem-modal-youtube" type="button" hidden>YouTube 업로드</button>
+            <button class="btn btn--ghost btn--sm" id="poem-modal-delete" type="button" hidden>삭제</button>
+          </div>
+          <p class="poem-modal__media-note" id="poem-modal-media-note" hidden></p>
           <div class="poem-modal__comments">
             <h3>시평</h3>
             <form class="poem-modal__form" id="poem-modal-comment-form">

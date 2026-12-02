@@ -130,6 +130,7 @@ code {
 .site-nav a:hover { color: var(--gold-soft); }
 
 /* ---------------- Buttons ---------------- */
+[hidden] { display: none !important; }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -566,7 +567,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .showcase__count { font-size: 0.75rem; color: var(--dim); letter-spacing: 0.08em; white-space: nowrap; }
 .showcase__stage {
   position: relative;
-  height: clamp(340px, 46vw, 520px);
+  height: clamp(245px, 62.069vw, 548px);
   perspective: 2600px;
   perspective-origin: 50% 48%;
 }
@@ -578,9 +579,12 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 }
 .carousel__slide {
   position: absolute;
-  inset: 0;
-  width: min(760px, 86%);
-  height: 100%;
+  top: 50%;
+  left: 0;
+  right: 0;
+  width: min(616px, 69.66%);
+  aspect-ratio: 16 / 9;
+  height: auto;
   margin-inline: auto;
   transform-style: preserve-3d;
   backface-visibility: hidden;
@@ -596,7 +600,10 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   background: #0b1019;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
 }
-.poem-canvas { width: 100%; height: 100%; display: block; }
+.poem-canvas, .poem-video {
+  width: 100%; height: 100%; display: block; background: #0b1019;
+}
+.poem-video { object-fit: cover; }
 .carousel__caption {
   position: absolute;
   left: 0; right: 0; bottom: 0;
@@ -644,8 +651,15 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   background: transparent; transition: background 0.2s, transform 0.2s;
 }
 .carousel__dot.is-active { background: var(--gold); transform: scale(1.25); }
-.showcase__controls { display: flex; gap: 8px; flex-wrap: wrap; }
-.carousel__empty { display: grid; place-items: center; height: 100%; }
+.showcase__controls { display: flex; gap: 18px; flex-wrap: wrap; }
+.studio__upload {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.studio__upload-note {
+  font-size: 0.74rem; line-height: 1.7; color: var(--dim);
+}
+.carousel__empty { display: grid; place-items: center; height: 100%; text-align: center; padding: 24px; }
 
 /* ---------------- Gallery ---------------- */
 .gallery__nav { display: flex; align-items: center; gap: 8px; }
@@ -745,6 +759,11 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   max-height: 36vh; overflow: auto; padding-right: 6px;
 }
 .poem-modal__body > .btn { align-self: flex-start; }
+.poem-modal__actions { display: flex; flex-wrap: wrap; gap: 8px; align-self: flex-start; }
+.poem-modal__media-note {
+  font-size: 0.72rem; line-height: 1.65; color: var(--muted);
+  border-left: 2px solid var(--line-strong); padding-left: 10px;
+}
 .poem-modal__comments { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
 .poem-modal__comments h3 { font-family: var(--serif); font-size: 1rem; color: var(--gold-soft); margin-bottom: 10px; }
 .poem-modal__form { display: grid; gap: 8px; margin-bottom: 10px; }
@@ -860,7 +879,6 @@ kbd {
 
 /* ---------------- 추가 반응형 ---------------- */
 @media (max-width: 960px) {
-  .showcase__stage { height: clamp(320px, 56vw, 440px); }
   .gallery__rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .poem-modal__layout { grid-template-columns: 1fr; }
   .poem-modal__visual { min-height: 300px; }
@@ -873,8 +891,8 @@ kbd {
 }
 
 @media (max-width: 640px) {
-  .showcase__stage { height: 300px; }
-  .carousel__slide { width: 92%; }
+  .showcase__stage { height: clamp(218px, 66.397vw, 412px); }
+  .carousel__slide { width: 74.52%; }
   .carousel__nav { width: 36px; height: 36px; font-size: 1.3rem; }
   .carousel__nav--prev { left: 0; }
   .carousel__nav--next { right: 0; }
