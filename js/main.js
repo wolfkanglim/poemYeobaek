@@ -3,7 +3,13 @@
 import { formatPoem, readPoemFile, downloadText, SAMPLE_POEM } from './poem.js';
 import { getSettings, saveSettings, clearKey, hasKey, requestAi } from './ai.js';
 import { listPoems, getPoem, savePoem, removePoem, exportPoems } from './library.js';
-import { loadPublished, listItemComments, addItemComment, removeItemComment } from './data.js';
+import {
+  loadPublished, listItemComments, addItemComment, removeItemComment,
+  loadUploads, saveUploads, makeItemId, DEFAULT_STYLE,
+} from './data.js';
+import {
+  inspectVideo, saveVideoFile, deleteVideoFile, formatLabel, safeName, shareHint, inferVideoMime,
+} from './media.js';
 import { createCarousel } from './carousel.js';
 import { createGallery, createViewer } from './gallery.js';
 import { initStudio } from './studio.js';
@@ -256,6 +262,80 @@ function openPoem(item) {
   viewer?.open(item);
 }
 
+/* ---------------- 로컬 동영상 업로드 ---------------- */
+function isVideoFile(file) {
+  if (!file) return false;
+  return String(file.type || '').startsWith('video/')
+    || /\.(mp4|m4v|webm|mov|ogv)$/i.test(String(file.name || ''));
+}
+
+async function handleVideoUpload(file) {
+  const button = $('video-upload-btn');
+  const input = $('video-upload-input');
+  if (!file) return;
+  if (!isVideoFile(file)) {
+    toast('동영상 파일을 선택해 주세요.', true);
+    return;
+  }
+  if (button.disabled) return;
+
+  button.disabled = true;
+  button.textContent = '업로드 중…';
+  let savedMediaId = null;
+
+  try {
+    toast('동영상을 확인하고 있습니다…');
+    const info = await inspectVideo(file);
+    if (!info.width || !info.height) throw new Error('화면이 포함된 동영상 파일을 선택해 주세요.');
+    const mediaId = makeItemId();
+    const mime = file.type || inferVideoMime(file.name);
+    await saveVideoFile(file, { id: mediaId, name: file.name, mime });
+    savedMediaId = mediaId;
+
+    const item = {
+      id: `u-${mediaId}`,
+      type: 'video',
+      title: safeName(file.name),
+      body: '',
+      createdAt: new Date().toISOString(),
+      style: { ...DEFAULT_STYLE },
+      media: {
+        id: mediaId,
+        name: file.name,
+        mime,
+        size: file.size || 0,
+        duration: info.duration,
+        width: info.width,
+        height: info.height,
+        thumbnail: info.thumbnail,
+        savedAt: new Date().toISOString(),
+      },
+    };
+
+    const uploads = [item, ...loadUploads()];
+    if (!saveUploads(uploads)) throw new Error('브라우저 저장 공간이 부족해 업로드 목록을 저장하지 못했습니다.');
+
+    applyCatalog([item, ...state.catalog]);
+    document.getElementById('showcase').scrollIntoView({ behavior: 'smooth' });
+    toast(`${formatLabel(item.media.mime)} 업로드 완료 · ${shareHint(item.media)}`);
+  } catch (error) {
+    if (savedMediaId) deleteVideoFile(savedMediaId).catch(() => { /* noop */ });
+    toast(error.message || '동영상을 업로드하지 못했습니다. MP4(H.264) 또는 WebM으로 변환해 주세요.', true);
+  } finally {
+    button.disabled = false;
+    button.textContent = '동영상 업로드';
+    input.value = '';
+  }
+}
+
+async function removeUploadedItem(item) {
+  if (!item || !item.media) return;
+  const remaining = loadUploads().filter((entry) => entry.id !== item.id);
+  if (!saveUploads(remaining)) throw new Error('업로드 목록을 갱신하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
+  await deleteVideoFile(item.media.id);
+  applyCatalog(state.catalog.filter((entry) => entry.id !== item.id));
+}
+
 /* ---------------- 보관함 ---------------- */
 function renderLibrary() {
   const items = listPoems();
@@ -348,6 +428,9 @@ async function initCatalog() {
   const { items, source } = await loadPublished();
   applyCatalog(items);
   if (source === 'local') toast('로컬에서 발행한 작품을 표시하고 있습니다.');
+  if (source === 'mixed' && items.some((item) => item.media)) {
+    toast('업로드한 동영상을 포함해 표시하고 있습니다.');
+  }
 }
 
 /* ---------------- 3D 초기화 ---------------- */
@@ -404,6 +487,11 @@ function wireEvents() {
     } finally {
       dom.file.value = '';
     }
+  });
+
+  $('video-upload-btn').addEventListener('click', () => $('video-upload-input').click());
+  $('video-upload-input').addEventListener('change', () => {
+    handleVideoUpload($('video-upload-input').files[0]);
   });
 
   $('restore-btn').addEventListener('click', () => {
@@ -503,6 +591,11 @@ function init() {
       meta: $('poem-modal-meta'),
       text: $('poem-modal-text'),
       sound: $('poem-modal-sound'),
+      share: $('poem-modal-share'),
+      download: $('poem-modal-download'),
+      youtube: $('poem-modal-youtube'),
+      deleteBtn: $('poem-modal-delete'),
+      mediaNote: $('poem-modal-media-note'),
       commentForm: $('poem-modal-comment-form'),
       commentAuthor: $('poem-modal-comment-author'),
       commentInput: $('poem-modal-comment-input'),
@@ -511,6 +604,7 @@ function init() {
     },
     renderComments: renderThread,
     onCommentAdded: (poemId, data) => addItemComment(poemId, data),
+    onDeleteUpload: removeUploadedItem,
     toast,
   });
 

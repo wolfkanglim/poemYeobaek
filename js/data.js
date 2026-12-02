@@ -5,6 +5,7 @@ import { listComments, addComment, removeComment, commentCount } from './comment
 
 const CATALOG_URL = './data/poems.json';
 const LOCAL_CATALOG_KEY = 'yeobaek.catalog.local.v1';
+const UPLOADS_KEY = 'yeobaek.uploads.v1';
 const DRAFT_KEY = 'yeobaek.studio.draft.v1';
 
 export const DEFAULT_STYLE = {
@@ -33,21 +34,52 @@ const FALLBACK_ITEMS = [
   },
 ];
 
+function normalizeMedia(value) {
+  if (!value || typeof value !== 'object') return null;
+  const id = String(value.id || '').trim();
+  if (!id) return null;
+  return {
+    id,
+    name: String(value.name || ''),
+    mime: String(value.mime || ''),
+    size: Number(value.size) || 0,
+    duration: Number(value.duration) || 0,
+    width: Number(value.width) || 0,
+    height: Number(value.height) || 0,
+    thumbnail: String(value.thumbnail || ''),
+    savedAt: value.savedAt || '',
+  };
+}
+
 function normalizeItem(item, index) {
   if (!item || typeof item !== 'object') return null;
+  const media = normalizeMedia(item.media);
   return {
     id: String(item.id || `item-${Date.now()}-${index}`),
-    type: item.type === 'video' ? 'video' : 'card',
+    type: media ? 'video' : (item.type === 'video' ? 'video' : 'card'),
     title: String(item.title || '제목 없는 시'),
     body: String(item.body ?? item.text ?? ''),
     createdAt: item.createdAt || new Date().toISOString(),
     style: { ...DEFAULT_STYLE, ...(item.style || {}) },
+    ...(media ? { media } : {}),
   };
 }
 
 export function normalizeCatalog(value) {
   const raw = Array.isArray(value) ? value : (value && Array.isArray(value.items) ? value.items : []);
   return raw.map(normalizeItem).filter(Boolean);
+}
+
+/** 같은 id의 작품이 두 번 보이지 않도록 업로드 목록과 기본 목록을 합칩니다. */
+function mergeUnique(...lists) {
+  const seen = new Set();
+  const merged = [];
+  lists.flat().forEach((item) => {
+    if (!item || seen.has(item.id)) return;
+    seen.add(item.id);
+    merged.push(item);
+  });
+  return merged;
 }
 
 function readJSON(key, fallback) {
@@ -59,7 +91,22 @@ function readJSON(key, fallback) {
   }
 }
 
-/** 정적 JSON을 먼저 읽고, 로컬에서 발행한 카탈로그가 있으면 그것을 우선합니다. */
+/** 업로드 메타데이터(원본 파일 제외)만 localStorage에 보관합니다. */
+export function loadUploads() {
+  const saved = readJSON(UPLOADS_KEY, []);
+  return normalizeCatalog(saved);
+}
+
+export function saveUploads(items) {
+  try {
+    localStorage.setItem(UPLOADS_KEY, JSON.stringify(normalizeCatalog(items)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 정적 JSON을 먼저 읽고, 업로드 영상과 로컬 발행본을 앞에 합칩니다. */
 export async function loadPublished() {
   let base = [];
   try {
@@ -70,11 +117,12 @@ export async function loadPublished() {
     base = normalizeCatalog(FALLBACK_ITEMS);
   }
 
+  const uploads = loadUploads();
   const local = readJSON(LOCAL_CATALOG_KEY, null);
   if (local && Array.isArray(local.items)) {
-    return { items: normalizeCatalog(local), source: 'local' };
+    return { items: mergeUnique(uploads, normalizeCatalog(local)), source: 'local' };
   }
-  return { items: base, source: 'file' };
+  return { items: mergeUnique(uploads, base), source: uploads.length ? 'mixed' : 'file' };
 }
 
 export function hasLocalCatalog() {
@@ -85,12 +133,12 @@ export function resetLocalCatalog() {
   try { localStorage.removeItem(LOCAL_CATALOG_KEY); } catch { /* noop */ }
 }
 
-/** 카탈로그를 로컬에 반영하고 poems.json 파일로 다운로드합니다. */
+/** 카탈로그를 로컬에 반영하고 poems.json 파일로 다운로드합니다. 업로드 영상은 별도 보관합니다. */
 export function publishCatalog(items) {
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
-    items: normalizeCatalog(items),
+    items: normalizeCatalog(items).filter((item) => !item.media),
   };
   try { localStorage.setItem(LOCAL_CATALOG_KEY, JSON.stringify(payload)); } catch { /* noop */ }
   downloadText('poems.json', JSON.stringify(payload, null, 2));

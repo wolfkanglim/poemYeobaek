@@ -1,4 +1,6 @@
-/* 시 영상 플레이어 — 캔버스 2D로 배경·보더·폰트·효과를 실시간 재생합니다. */
+/* 시 영상 플레이어 — 캔버스 2D 시 영상과 업로드한 로컬 동영상을 같은 API로 재생합니다. */
+
+import { getVideoUrl } from './media.js';
 
 const FONT_FAMILIES = {
   serif: '"Noto Serif KR", Georgia, serif',
@@ -110,12 +112,81 @@ function drawBorder(ctx, kind, width, height) {
   ctx.restore();
 }
 
+/** 업로드한 동영상 파일을 <video>로 재생합니다. */
+function createUploadedVideoPlayer(container, item, options = {}) {
+  const media = item.media || {};
+  const video = document.createElement('video');
+  video.className = 'poem-video';
+  video.muted = options.muted !== false;
+  video.loop = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.setAttribute('playsinline', '');
+  video.setAttribute('aria-label', `${item.title || '시'} 동영상`);
+  if (media.thumbnail) video.poster = media.thumbnail;
+  container.appendChild(video);
+
+  let wantsPlay = false;
+  let destroyed = false;
+  let hasAudio = true;
+
+  function safePlay() {
+    const result = video.play();
+    if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+  }
+
+  function updateAudioFlag() {
+    if (typeof video.mozHasAudio === 'boolean') hasAudio = video.mozHasAudio;
+    else if (video.audioTracks && typeof video.audioTracks.length === 'number') hasAudio = video.audioTracks.length > 0;
+    else if (typeof video.webkitAudioDecodedByteCount === 'number' && video.webkitAudioDecodedByteCount > 0) hasAudio = true;
+  }
+
+  video.addEventListener('loadedmetadata', updateAudioFlag);
+  video.addEventListener('playing', updateAudioFlag);
+  video.addEventListener('canplay', () => { if (wantsPlay && !destroyed) safePlay(); });
+
+  getVideoUrl(media.id).then((url) => {
+    if (!url || destroyed) return;
+    video.src = url;
+    if (wantsPlay) safePlay();
+  }).catch(() => { /* 저장된 파일을 읽지 못하면 포스터만 표시합니다. */ });
+
+  return {
+    canvas: video,
+    play() {
+      wantsPlay = true;
+      if (video.src) safePlay();
+    },
+    pause() {
+      wantsPlay = false;
+      video.pause();
+    },
+    setMuted(value) {
+      video.muted = Boolean(value);
+      if (!video.muted && wantsPlay) safePlay();
+      return video.muted;
+    },
+    get muted() { return video.muted; },
+    get hasAudio() { return hasAudio; },
+    destroy() {
+      destroyed = true;
+      wantsPlay = false;
+      video.pause();
+      video.removeAttribute('src');
+      try { video.load(); } catch { /* noop */ }
+      video.remove();
+    },
+  };
+}
+
 /**
  * @param {HTMLElement} container
- * @param {{title?: string, body?: string, style?: object}} item
+ * @param {{title?: string, body?: string, style?: object, media?: object}} item
  * @param {{muted?: boolean}} options
  */
 export function createPlayer(container, item, options = {}) {
+  if (item.media && item.media.id) return createUploadedVideoPlayer(container, item, options);
+
   const style = item.style || {};
   const duration = clamp(Number(style.duration) || 12, 4, 60);
   const effect = style.effect || 'fade';

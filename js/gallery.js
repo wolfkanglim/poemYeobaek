@@ -2,6 +2,7 @@
 
 import { createPlayer } from './player.js';
 import { countItemComments } from './data.js';
+import { shareVideo, downloadVideo, videoSummary, shareHint } from './media.js';
 
 function formatDate(value) {
   const date = new Date(value);
@@ -35,15 +36,16 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       card.tabIndex = 0;
       card.setAttribute('role', 'button');
       card.setAttribute('aria-label', `${item.title} 시 전문 보기`);
-      if (item.style.background) {
-        card.style.setProperty('--card-bg', `url("${String(item.style.background).replace(/"/g, '%22')}")`);
+      const cardBackground = (item.media && item.media.thumbnail) || item.style.background;
+      if (cardBackground) {
+        card.style.setProperty('--card-bg', `url("${String(cardBackground).replace(/"/g, '%22')}")`);
       }
 
       const top = document.createElement('div');
       top.className = 'poem-card__top';
       const badge = document.createElement('span');
       badge.className = 'poem-card__badge';
-      badge.textContent = item.type === 'video' ? 'VIDEO' : 'POEM';
+      badge.textContent = item.media ? 'UPLOAD' : (item.type === 'video' ? 'VIDEO' : 'POEM');
       const date = document.createElement('span');
       date.textContent = formatDate(item.createdAt);
       top.append(badge, date);
@@ -55,7 +57,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       title.textContent = item.title;
       const excerpt = document.createElement('p');
       excerpt.className = 'poem-card__excerpt';
-      excerpt.textContent = excerptOf(item.body);
+      excerpt.textContent = excerptOf(item.body) || (item.media ? '업로드한 동영상' : '');
       body.append(title, excerpt);
 
       const foot = document.createElement('div');
@@ -91,14 +93,36 @@ export function createGallery({ rail, items, onSelect, countElement }) {
 /**
  * 모달 뷰어. renderComments(listEl, poemId, countEl)는 main에서 주입합니다.
  */
-export function createViewer({ elements, renderComments, onCommentAdded, toast }) {
+export function createViewer({ elements, renderComments, onCommentAdded, onDeleteUpload, toast }) {
   const {
     dialog, close, visual, kicker, title, meta, text, sound,
+    share, download, youtube, deleteBtn, mediaNote,
     commentForm, commentAuthor, commentInput, commentList, commentCount,
   } = elements;
 
   let currentItem = null;
   let player = null;
+
+  function metaText(item, total) {
+    const parts = [formatDate(item.createdAt)];
+    if (item.media) {
+      const summary = videoSummary(item.media);
+      if (summary) parts.push(summary);
+    }
+    parts.push(`시평 ${total}개`);
+    return parts.filter(Boolean).join(' · ');
+  }
+
+  function toggleUploadActions(item) {
+    const uploaded = Boolean(item && item.media && item.media.id);
+    [share, download, youtube, deleteBtn].forEach((button) => { if (button) button.hidden = !uploaded; });
+    if (mediaNote) {
+      mediaNote.hidden = !uploaded;
+      mediaNote.textContent = uploaded
+        ? `${shareHint(item.media)} 원본은 이 브라우저에만 저장됩니다.`
+        : '';
+    }
+  }
 
   function cleanup() {
     if (player) { player.destroy(); player = null; }
@@ -107,6 +131,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, toast }
     sound.disabled = true;
     sound.textContent = '소리 켜기';
     sound.setAttribute('aria-pressed', 'false');
+    toggleUploadActions(null);
   }
 
   function open(item) {
@@ -116,21 +141,23 @@ export function createViewer({ elements, renderComments, onCommentAdded, toast }
 
     dialog.classList.toggle('is-video', item.type === 'video');
     title.textContent = item.title;
-    kicker.textContent = item.type === 'video' ? 'VIDEO POEM' : 'POEM CARD';
-    meta.textContent = `${formatDate(item.createdAt)} · 시평 ${countItemComments(item.id)}개`;
+    kicker.textContent = item.media ? 'UPLOADED VIDEO' : (item.type === 'video' ? 'VIDEO POEM' : 'POEM CARD');
+    meta.textContent = metaText(item, countItemComments(item.id));
     text.textContent = item.body;
     text.className = `poem-modal__text font-${item.style.font}`;
 
     player = createPlayer(visual, item, { muted: true });
+    player.play();
     sound.disabled = !player.hasAudio;
     sound.textContent = '소리 켜기';
     sound.setAttribute('aria-pressed', 'false');
+    toggleUploadActions(item);
 
     commentAuthor.value = '';
     commentInput.value = '';
     renderComments(commentList, item.id, {
       countElement: commentCount,
-      onCount: (total) => { meta.textContent = `${formatDate(item.createdAt)} · 시평 ${total}개`; },
+      onCount: (total) => { meta.textContent = metaText(item, total); },
       toast,
     });
 
@@ -159,6 +186,53 @@ export function createViewer({ elements, renderComments, onCommentAdded, toast }
     sound.setAttribute('aria-pressed', String(on));
   });
 
+  share.addEventListener('click', async () => {
+    if (!currentItem || !currentItem.media) return;
+    try {
+      const result = await shareVideo(currentItem);
+      toast(result === 'shared'
+        ? '공유 창을 열었습니다.'
+        : '이 브라우저는 파일 공유를 지원하지 않아 동영상을 저장했습니다. SNS에 첨부해 주세요.');
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      toast(error.message || '동영상을 공유하지 못했습니다.', true);
+    }
+  });
+
+  download.addEventListener('click', async () => {
+    if (!currentItem || !currentItem.media) return;
+    try {
+      await downloadVideo(currentItem);
+      toast('동영상 파일을 저장했습니다.');
+    } catch (error) {
+      toast(error.message || '동영상을 저장하지 못했습니다.', true);
+    }
+  });
+
+  youtube.addEventListener('click', async () => {
+    if (!currentItem || !currentItem.media) return;
+    window.open('https://www.youtube.com/upload', '_blank', 'noopener');
+    try {
+      await downloadVideo(currentItem);
+      toast('동영상을 저장했습니다. YouTube 업로드 화면에서 파일을 선택하세요.');
+    } catch (error) {
+      toast(error.message || 'YouTube 업로드용 파일을 준비하지 못했습니다.', true);
+    }
+  });
+
+  deleteBtn.addEventListener('click', async () => {
+    if (!currentItem || !currentItem.media) return;
+    if (!window.confirm(`“${currentItem.title}” 업로드 영상을 삭제할까요?`)) return;
+    const target = currentItem;
+    closeViewer();
+    try {
+      if (onDeleteUpload) await onDeleteUpload(target);
+      toast('업로드한 영상을 삭제했습니다.');
+    } catch (error) {
+      toast(error.message || '동영상을 삭제하지 못했습니다.', true);
+    }
+  });
+
   commentForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!currentItem) return;
@@ -170,7 +244,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, toast }
     commentInput.value = '';
     renderComments(commentList, currentItem.id, {
       countElement: commentCount,
-      onCount: (total) => { meta.textContent = `${formatDate(currentItem.createdAt)} · 시평 ${total}개`; },
+      onCount: (total) => { meta.textContent = metaText(currentItem, total); },
       toast,
     });
     toast('시평을 남겼습니다.');
