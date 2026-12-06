@@ -5,10 +5,10 @@ import { getSettings, saveSettings, clearKey, hasKey, requestAi } from './ai.js'
 import { listPoems, getPoem, savePoem, removePoem, exportPoems } from './library.js';
 import {
   loadPublished, listItemComments, addItemComment, removeItemComment,
-  loadUploads, saveUploads, makeItemId, DEFAULT_STYLE,
+  loadUploads, saveUploads, makeItemId, DEFAULT_STYLE, DEFAULT_UPLOAD_MUSIC,
 } from './data.js';
 import {
-  inspectVideo, saveVideoFile, deleteVideoFile, formatLabel, safeName, shareHint, inferVideoMime,
+  inspectVideo, saveVideoFile, deleteVideoFile, formatLabel, safeName, inferVideoMime,
 } from './media.js';
 import { createCarousel } from './carousel.js';
 import { createGallery, createViewer } from './gallery.js';
@@ -41,6 +41,13 @@ const dom = {
   galleryCount: $('gallery-count'),
   toast: $('toast'),
 };
+
+/** 업로드 영상의 배경 음악 선택지 — 기본값은 잔잔한 합성 음악입니다. */
+const UPLOAD_MUSIC_PRESETS = [
+  { value: DEFAULT_UPLOAD_MUSIC, label: '별빛 (브라우저 합성)' },
+  { value: 'ambient:wave', label: '물결 (브라우저 합성)' },
+  { value: 'none', label: '음악 없음' },
+];
 
 const state = {
   raw: '',
@@ -263,6 +270,19 @@ function openPoem(item) {
 }
 
 /* ---------------- 로컬 동영상 업로드 ---------------- */
+function initUploadMusic() {
+  const select = $('video-upload-music');
+  if (!select) return;
+  select.replaceChildren();
+  UPLOAD_MUSIC_PRESETS.forEach(({ value, label }) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  });
+  select.value = DEFAULT_UPLOAD_MUSIC;
+}
+
 function isVideoFile(file) {
   if (!file) return false;
   return String(file.type || '').startsWith('video/')
@@ -292,13 +312,17 @@ async function handleVideoUpload(file) {
     await saveVideoFile(file, { id: mediaId, name: file.name, mime });
     savedMediaId = mediaId;
 
+    const musicSelect = $('video-upload-music');
+    const selectedMusic = musicSelect ? (musicSelect.value || DEFAULT_UPLOAD_MUSIC) : DEFAULT_UPLOAD_MUSIC;
+    const hasMusic = Boolean(selectedMusic) && selectedMusic !== 'none';
+
     const item = {
       id: `u-${mediaId}`,
       type: 'video',
       title: safeName(file.name),
       body: '',
       createdAt: new Date().toISOString(),
-      style: { ...DEFAULT_STYLE },
+      style: { ...DEFAULT_STYLE, music: selectedMusic },
       media: {
         id: mediaId,
         name: file.name,
@@ -307,6 +331,7 @@ async function handleVideoUpload(file) {
         duration: info.duration,
         width: info.width,
         height: info.height,
+        hasAudio: typeof info.hasAudio === 'boolean' ? info.hasAudio : null,
         thumbnail: info.thumbnail,
         savedAt: new Date().toISOString(),
       },
@@ -317,7 +342,11 @@ async function handleVideoUpload(file) {
 
     applyCatalog([item, ...state.catalog]);
     document.getElementById('showcase').scrollIntoView({ behavior: 'smooth' });
-    toast(`${formatLabel(item.media.mime)} 업로드 완료 · ${shareHint(item.media)}`);
+
+    const audioNote = info.hasAudio === false
+      ? (hasMusic ? '영상에 소리가 없어 배경 음악을 켰습니다.' : '영상에 소리가 없습니다.')
+      : (hasMusic ? '영상 소리와 배경 음악을 함께 재생합니다.' : '영상 소리만 재생합니다.');
+    toast(`${formatLabel(item.media.mime)} 업로드 완료 · ${audioNote}`);
   } catch (error) {
     if (savedMediaId) deleteVideoFile(savedMediaId).catch(() => { /* noop */ });
     toast(error.message || '동영상을 업로드하지 못했습니다. MP4(H.264) 또는 WebM으로 변환해 주세요.', true);
@@ -577,6 +606,7 @@ function initSettings() {
 
 function init() {
   initSettings();
+  initUploadMusic();
   wireEvents();
   renderLibrary();
   setPoemText(SAMPLE_POEM);

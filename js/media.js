@@ -203,6 +203,8 @@ export function videoSummary(media) {
   const size = formatBytes(media.size);
   if (size) parts.push(size);
   if (media.width && media.height) parts.push(`${media.width}×${media.height}`);
+  if (media.hasAudio === false) parts.push('소리 없음');
+  else if (media.hasAudio === true) parts.push('소리 있음');
   return parts.join(' · ');
 }
 
@@ -225,11 +227,48 @@ function waitForEvent(target, name, timeout = 6000) {
       target.removeEventListener('error', onError);
     };
     const onEvent = () => { cleanup(); resolve(); };
-    const onError = () => { cleanup(); reject(new Error('동영상을 읽을 수 없습니다.')); };
+    const onError = () => {
+      cleanup();
+      const detail = target && target.error ? (target.error.message || `code ${target.error.code}`) : '';
+      reject(new Error(detail ? `동영상을 읽을 수 없습니다. (${detail})` : '동영상을 읽을 수 없습니다.'));
+    };
     timer = setTimeout(() => { cleanup(); reject(new Error('동영상 정보를 읽는 시간이 초과되었습니다.')); }, timeout);
     target.addEventListener(name, onEvent, { once: true });
     target.addEventListener('error', onError, { once: true });
   });
+}
+
+function delay(ms) {
+  return new Promise((resolve) => { setTimeout(resolve, ms); });
+}
+
+/**
+ * 업로드한 파일에 실제 오디오 트랙이 있는지 확인합니다.
+ * Firefox/Safari는 메타데이터만으로 알 수 있고, Chrome은 잠깐 재생해 디코딩된 바이트를 확인합니다.
+ * @returns {Promise<boolean|null>} 확인할 수 없으면 null
+ */
+async function detectAudioTrack(video) {
+  if (typeof video.mozHasAudio === 'boolean') return video.mozHasAudio;
+  if (video.audioTracks && typeof video.audioTracks.length === 'number') return video.audioTracks.length > 0;
+  if (typeof video.webkitAudioDecodedByteCount !== 'number') return null;
+
+  let playable = false;
+  try {
+    video.muted = true;
+    const result = video.play();
+    playable = true;
+    if (result && typeof result.catch === 'function') result.catch(() => { playable = false; });
+  } catch {
+    playable = false;
+  }
+
+  // 오디오가 있으면 곧 디코딩 바이트가 늘어납니다. 없으면 900ms까지 확인합니다.
+  for (let waited = 0; waited < 900 && video.webkitAudioDecodedByteCount === 0; waited += 100) {
+    await delay(100);
+  }
+  const hasAudio = video.webkitAudioDecodedByteCount > 0;
+  try { video.pause(); } catch { /* noop */ }
+  return playable || hasAudio ? hasAudio : null;
 }
 
 async function captureThumbnail(video) {
@@ -256,7 +295,7 @@ async function captureThumbnail(video) {
   return canvas.toDataURL('image/jpeg', 0.74);
 }
 
-/** 브라우저에서 실제로 읽을 수 있는지 확인하고, 길이·해상도·썸네일을 뽑습니다. */
+/** 브라우저에서 실제로 읽을 수 있는지 확인하고, 길이·해상도·오디오 유무·썸네일을 뽑습니다. */
 export async function inspectVideo(file) {
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
@@ -264,6 +303,10 @@ export async function inspectVideo(file) {
   video.muted = true;
   video.playsInline = true;
   video.setAttribute('playsinline', '');
+  video.setAttribute('aria-hidden', 'true');
+  // Chrome은 화면에 붙은 영상만 오디오 디코딩 바이트를 세는 경우가 있어 보이지 않게 붙여 둡니다.
+  video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;';
+  document.body.appendChild(video);
   video.src = url;
 
   try {
@@ -272,8 +315,12 @@ export async function inspectVideo(file) {
       duration: Number.isFinite(video.duration) ? video.duration : 0,
       width: video.videoWidth || 0,
       height: video.videoHeight || 0,
+      hasAudio: null,
       thumbnail: '',
     };
+    try {
+      result.hasAudio = await detectAudioTrack(video);
+    } catch { /* 오디오 확인에 실패하면 알 수 없음으로 둡니다. */ }
     try {
       result.thumbnail = await captureThumbnail(video);
     } catch { /* 썸네일이 없어도 업로드는 계속합니다. */ }
@@ -281,6 +328,7 @@ export async function inspectVideo(file) {
   } finally {
     video.removeAttribute('src');
     try { video.load(); } catch { /* noop */ }
+    video.remove();
     URL.revokeObjectURL(url);
   }
 }

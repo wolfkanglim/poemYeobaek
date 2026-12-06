@@ -17,6 +17,9 @@ export const DEFAULT_STYLE = {
   duration: 12,
 };
 
+/** 업로드 영상의 기본 배경 음악 — 소리가 없는 영상도 비지 않도록 잔잔한 합성 음악을 켭니다. */
+export const DEFAULT_UPLOAD_MUSIC = 'ambient:night';
+
 const FALLBACK_ITEMS = [
   {
     id: 'fallback-1',
@@ -46,6 +49,7 @@ function normalizeMedia(value) {
     duration: Number(value.duration) || 0,
     width: Number(value.width) || 0,
     height: Number(value.height) || 0,
+    hasAudio: typeof value.hasAudio === 'boolean' ? value.hasAudio : null,
     thumbnail: String(value.thumbnail || ''),
     savedAt: value.savedAt || '',
   };
@@ -91,10 +95,19 @@ function readJSON(key, fallback) {
   }
 }
 
-/** 업로드 메타데이터(원본 파일 제외)만 localStorage에 보관합니다. */
+/**
+ * 업로드 메타데이터(원본 파일 제외)만 localStorage에 보관합니다.
+ * 배경 음악을 고르지 않은 기존 업로드에는 기본 음악을 채워, 영상이 소리 없이 재생되지 않게 합니다.
+ * “음악 없음”을 직접 고른 업로드는 music: 'none'으로 저장되어 그대로 유지됩니다.
+ */
 export function loadUploads() {
   const saved = readJSON(UPLOADS_KEY, []);
-  return normalizeCatalog(saved);
+  return normalizeCatalog(saved).map((item) => {
+    if (item.media && !item.style.music) {
+      return { ...item, style: { ...item.style, music: DEFAULT_UPLOAD_MUSIC } };
+    }
+    return item;
+  });
 }
 
 export function saveUploads(items) {

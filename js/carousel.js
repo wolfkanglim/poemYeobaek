@@ -84,6 +84,15 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
     });
   }
 
+  function syncSoundButton() {
+    const activePlayer = players[current];
+    const hasAudio = Boolean(activePlayer && activePlayer.hasAudio);
+    const on = hasAudio && !activePlayer.muted;
+    soundBtn.disabled = !hasAudio || reduced;
+    soundBtn.textContent = on ? '소리 끄기' : '소리 켜기';
+    soundBtn.setAttribute('aria-pressed', String(on));
+  }
+
   function updateActive() {
     players.forEach((player, index) => {
       if (index === current && !reduced) player.play();
@@ -97,11 +106,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       else dot.removeAttribute('aria-current');
     });
 
-    const activePlayer = players[current];
-    const hasAudio = Boolean(activePlayer && activePlayer.hasAudio);
-    soundBtn.disabled = !hasAudio || reduced;
-    soundBtn.textContent = hasAudio && !activePlayer.muted ? '소리 끄기' : '소리 켜기';
-    soundBtn.setAttribute('aria-pressed', String(hasAudio && !activePlayer.muted));
+    syncSoundButton();
   }
 
   function go(step) {
@@ -140,10 +145,17 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
 
       const frame = document.createElement('div');
       frame.className = 'carousel__frame';
+      const uploaded = Boolean(item.media && item.media.id);
       frame.addEventListener('click', () => {
-        if (slide.classList.contains('is-active')) onSelect(item);
+        // 업로드 영상은 클릭 시 내장 컨트롤러가 나타나고, 캡션·확대 버튼으로 뷰어를 엽니다.
+        if (uploaded || !slide.classList.contains('is-active')) return;
+        onSelect(item);
       });
-      const player = createPlayer(frame, item, { muted: true });
+      const player = createPlayer(frame, item, {
+        muted: true,
+        onMuteChange: syncSoundButton,
+        onExpand: uploaded ? () => onSelect(item) : undefined,
+      });
       players.push(player);
 
       const caption = document.createElement('button');
@@ -191,7 +203,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
     const turnOn = player.muted;
     players.forEach((other) => other.setMuted(true));
     player.setMuted(!turnOn);
-    updateActive();
+    syncSoundButton();
   });
 
   root.addEventListener('mouseenter', stopTimer);

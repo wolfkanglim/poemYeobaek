@@ -123,8 +123,12 @@
         <div class="studio__upload">
           <button class="btn btn--primary btn--sm" id="video-upload-btn" type="button">동영상 업로드</button>
           <input id="video-upload-input" type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,video/*" hidden />
+          <label class="studio__upload-music" for="video-upload-music">
+            <span>배경 음악</span>
+            <select id="video-upload-music"></select>
+          </label>
           <p class="studio__upload-note" id="video-upload-note">
-            MP4(H.264) · WebM · MOV 파일을 업로드할 수 있습니다. 업로드한 영상은 이 브라우저에만 저장되며, 작품을 열면 공유 · 다운로드 · YouTube 업로드 버튼이 나타납니다.
+            MP4(H.264) · WebM · MOV 파일을 업로드할 수 있습니다. 업로드할 때 영상의 오디오 트랙을 확인해 ‘소리 있음/없음’을 표시하고, 배경 음악은 영상 소리와 함께 재생됩니다. 업로드한 영상은 이 브라우저에만 저장되며, 작품을 열면 공유 · 다운로드 · YouTube 업로드 버튼이 나타납니다.
           </p>
         </div>
 

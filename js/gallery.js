@@ -146,7 +146,13 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     text.textContent = item.body;
     text.className = `poem-modal__text font-${item.style.font}`;
 
-    player = createPlayer(visual, item, { muted: true });
+    player = createPlayer(visual, item, {
+      muted: true,
+      onMuteChange: (isMuted) => {
+        sound.textContent = isMuted ? '소리 켜기' : '소리 끄기';
+        sound.setAttribute('aria-pressed', String(!isMuted));
+      },
+    });
     player.play();
     sound.disabled = !player.hasAudio;
     sound.textContent = '소리 켜기';
@@ -179,11 +185,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
 
   sound.addEventListener('click', () => {
     if (!player || !player.hasAudio) return;
-    const turnOn = player.muted;
-    player.setMuted(!turnOn);
-    const on = !player.muted;
-    sound.textContent = on ? '소리 끄기' : '소리 켜기';
-    sound.setAttribute('aria-pressed', String(on));
+    player.setMuted(!player.muted);
   });
 
   share.addEventListener('click', async () => {
