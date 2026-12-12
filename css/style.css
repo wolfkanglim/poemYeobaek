@@ -633,7 +633,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .carousel__caption strong { font-family: var(--serif); font-size: 1.05rem; font-weight: 600; }
 .carousel__hint { margin-left: auto; font-size: 0.75rem; color: var(--gold-soft); }
 .carousel__nav {
-  position: absolute; top: 50%; z-index: 120;
+  position: absolute; 
+  top: 50%; z-index: 120;
   width: 46px; height: 46px;
   transform: translateY(-50%);
   border: 1px solid var(--line-strong);
@@ -645,8 +646,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   transition: background 0.2s, color 0.2s;
 }
 .carousel__nav:hover { background: rgba(201, 173, 114, 0.16); color: #fff; }
-.carousel__nav--prev { left: 6px; }
-.carousel__nav--next { right: 6px; }
+.carousel__nav--prev { left: calc(50% - 50vw + 12px); }
+.carousel__nav--next { right: calc(50% - 50vw + 12px); }
 .carousel__nav:disabled { opacity: 0.3; cursor: default; }
 .showcase__foot {
   display: flex; align-items: center; justify-content: space-between;
@@ -1007,8 +1008,8 @@ kbd {
   .showcase__stage { height: clamp(218px, 66.397vw, 412px); }
   .carousel__slide { width: 74.52%; }
   .carousel__nav { width: 36px; height: 36px; font-size: 1.3rem; }
-  .carousel__nav--prev { left: 0; }
-  .carousel__nav--next { right: 0; }
+  .carousel__nav--prev { left: calc(50% - 50vw + 8px); }
+  .carousel__nav--next { right: calc(50% - 50vw + 8px); }
   .carousel__caption { padding: 14px 16px; gap: 8px; }
   .carousel__hint { display: none; }
   .video-controller { gap: 7px; padding: 20px 10px 10px; }
