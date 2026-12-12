@@ -583,7 +583,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   top: 50%;
   left: 0;
   right: 0;
-  width: min(616px, 69.66%);
+  width: min(320px, 69.66%);
+  /* width: min(616px, 69.66%); */
   aspect-ratio: 16 / 9;
   height: auto;
   margin-inline: auto;
