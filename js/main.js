@@ -114,6 +114,7 @@ function refresh() {
   state.formatted = formatPoem(state.raw);
   renderPreview();
   updateStats();
+  studio?.suggestTitle(state.formatted?.title);
   clearTimeout(visualizeTimer);
   visualizeTimer = setTimeout(visualize, 350);
 }
@@ -176,7 +177,8 @@ function formatCurrent() {
   state.formatted = formatPoem(state.raw);
   renderPreview();
   updateStats();
-  studio?.setBody(state.formatted.text);
+  studio?.suggestTitle(state.formatted?.title);
+  studio?.renderPreview();
   clearTimeout(visualizeTimer);
   visualize();
 
@@ -195,7 +197,6 @@ function setPoemText(text, message) {
   state.original = text;
   $('restore-btn').hidden = true;
   refresh();
-  studio?.setBody(state.formatted?.text || text);
   visualize();
   if (message) toast(message);
 }
@@ -665,7 +666,6 @@ function init() {
       passcode: $('studio-passcode'),
       lockBtn: $('studio-lock-btn'),
       titleInput: $('compose-title'),
-      bodyInput: $('compose-body'),
       backgroundSelect: $('compose-bg-preset'),
       backgroundInput: $('compose-bg-url'),
       musicSelect: $('compose-music-preset'),
@@ -683,11 +683,10 @@ function init() {
     },
     toast,
     getCatalog: () => state.catalog,
+    getBody: () => state.formatted?.body.length ? state.formatted.body.join('\n') : state.raw.trim(),
     onPublished: applyCatalog,
     onReset: initCatalog,
   });
-
-  if (!$('compose-body').value.trim()) studio.setBody(state.formatted?.text || '');
 
   initFx();
   initCatalog();

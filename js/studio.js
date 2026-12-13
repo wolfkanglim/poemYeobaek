@@ -29,16 +29,17 @@ function fillSelect(select, presets) {
   });
 }
 
-export function initStudio({ elements, toast, getCatalog, onPublished, onReset }) {
+export function initStudio({ elements, toast, getCatalog, getBody, onPublished, onReset }) {
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
-    titleInput, bodyInput, backgroundSelect, backgroundInput, musicSelect, musicInput,
+    titleInput, backgroundSelect, backgroundInput, musicSelect, musicInput,
     fontSelect, borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, resetBtn,
   } = elements;
 
   let previewPlayer = null;
   let previewTimer = null;
+  let suggestedTitle = '';
 
   fillSelect(backgroundSelect, BG_PRESETS);
   fillSelect(musicSelect, MUSIC_PRESETS);
@@ -49,7 +50,13 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
     body.hidden = !unlocked;
     status.textContent = unlocked ? '열림' : '잠김';
     status.classList.toggle('is-open', unlocked);
-    if (unlocked) renderPreview();
+    if (unlocked) {
+      renderPreview();
+      return;
+    }
+    // 잠그면 숨은 미리보기 영상이 계속 돌지 않도록 정리합니다.
+    if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
+    preview.replaceChildren();
   }
 
   function selectedType() {
@@ -57,12 +64,16 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
     return active ? active.dataset.publishType : 'card';
   }
 
+  function currentBody() {
+    return typeof getBody === 'function' ? String(getBody() || '') : '';
+  }
+
   function readForm() {
     const selectedBackground = backgroundInput.value.trim() || backgroundSelect.value;
     const selectedMusic = musicInput.value.trim() || musicSelect.value;
     return {
       title: titleInput.value.trim() || '제목 없는 시',
-      body: bodyInput.value,
+      body: currentBody(),
       type: selectedType(),
       style: {
         font: fontSelect.value || DEFAULT_STYLE.font,
@@ -77,7 +88,6 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
 
   function applyForm(form) {
     titleInput.value = form.title || '';
-    bodyInput.value = form.body || '';
     backgroundSelect.value = BG_PRESETS.some((preset) => preset.value === form.style?.background) ? form.style.background : '';
     backgroundInput.value = BG_PRESETS.some((preset) => preset.value === form.style?.background) ? '' : (form.style?.background || '');
     musicSelect.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? form.style.music : '';
@@ -90,6 +100,7 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
   }
 
   function renderPreview() {
+    if (!isUnlocked()) return;
     const form = readForm();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
@@ -124,6 +135,18 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
     previewTimer = setTimeout(renderPreview, 180);
   }
 
+  /**
+   * 정리된 시의 제목을 제목 칸에 제안합니다. 사용자가 직접 고친 제목은 덮어쓰지 않습니다.
+   */
+  function suggestTitle(title) {
+    const next = String(title || '').trim();
+    if (!next) return;
+    const current = titleInput.value.trim();
+    if (!current || current === suggestedTitle) titleInput.value = next;
+    suggestedTitle = next;
+    schedulePreview();
+  }
+
   unlockForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (tryUnlock(passcode.value)) {
@@ -152,7 +175,7 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
   });
 
   [
-    titleInput, bodyInput, fontSelect, borderSelect, effectSelect, durationInput,
+    titleInput, fontSelect, borderSelect, effectSelect, durationInput,
     backgroundSelect, backgroundInput, musicSelect, musicInput,
   ].forEach((control) => {
     control.addEventListener('input', schedulePreview);
@@ -187,10 +210,8 @@ export function initStudio({ elements, toast, getCatalog, onPublished, onReset }
 
   return {
     syncLock,
-    setBody(text) {
-      bodyInput.value = text || '';
-      renderPreview();
-    },
+    schedulePreview,
+    suggestTitle,
     renderPreview,
   };
 }
