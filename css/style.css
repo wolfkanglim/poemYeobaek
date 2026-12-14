@@ -588,7 +588,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .showcase__count { font-size: 0.75rem; color: var(--dim); letter-spacing: 0.08em; white-space: nowrap; }
 .showcase__stage {
   position: relative;
-  height: clamp(245px, 62.069vw, 548px);
+  height: clamp(260px, 62.069vw, 548px);
   perspective: 2600px;
   perspective-origin: 50% 48%;
 }
@@ -603,7 +603,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   top: 50%;
   left: 0;
   right: 0;
-  width: min(320px, 69.66%);
+  width: min(360px, 69.66%);
   /* width: min(616px, 69.66%); */
   aspect-ratio: 16 / 9;
   height: auto;
