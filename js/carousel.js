@@ -175,6 +175,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       hint.textContent = '시 전문 보기 →';
 
       caption.append(badge, title, hint);
+
       slide.append(frame, caption);
       root.appendChild(slide);
       slides.push(slide);

@@ -69,6 +69,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       foot.append(count, more);
 
       card.append(top, body, foot);
+
       card.addEventListener('click', () => onSelect(item));
       card.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -93,7 +94,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
 /**
  * 모달 뷰어. renderComments(listEl, poemId, countEl)는 main에서 주입합니다.
  */
-export function createViewer({ elements, renderComments, onCommentAdded, onDeleteUpload, toast }) {
+export function createViewer({ elements, renderComments, onCommentAdded, onDelete, toast }) {
   const {
     dialog, close, visual, kicker, title, meta, text, sound,
     share, download, youtube, deleteBtn, mediaNote,
@@ -115,7 +116,9 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
 
   function toggleUploadActions(item) {
     const uploaded = Boolean(item && item.media && item.media.id);
-    [share, download, youtube, deleteBtn].forEach((button) => { if (button) button.hidden = !uploaded; });
+    [share, download, youtube].forEach((button) => { if (button) button.hidden = !uploaded; });
+    // 삭제는 업로드 영상뿐 아니라 모든 작품에 제공합니다.
+    if (deleteBtn) deleteBtn.hidden = !item;
     if (mediaNote) {
       mediaNote.hidden = !uploaded;
       mediaNote.textContent = uploaded
@@ -223,16 +226,9 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
   });
 
   deleteBtn.addEventListener('click', async () => {
-    if (!currentItem || !currentItem.media) return;
-    if (!window.confirm(`“${currentItem.title}” 업로드 영상을 삭제할까요?`)) return;
+    if (!currentItem || typeof onDelete !== 'function') return;
     const target = currentItem;
-    closeViewer();
-    try {
-      if (onDeleteUpload) await onDeleteUpload(target);
-      toast('업로드한 영상을 삭제했습니다.');
-    } catch (error) {
-      toast(error.message || '동영상을 삭제하지 못했습니다.', true);
-    }
+    if (await onDelete(target)) closeViewer();
   });
 
   commentForm.addEventListener('submit', (event) => {

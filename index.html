@@ -50,7 +50,7 @@
         <p class="eyebrow"><span class="eyebrow__line"></span> A SPACE FOR POEMS</p>
         <h1>시를 쓰면<br /><em>별이 됩니다.</em></h1>
         <p class="hero__lead">
-          한 줄의 시를 을 적어 내려가면 단어가 흩어져 별들이 되고, 다시 하나의 문장으로 모여 시가 됩니다<div class=""></div><br class="desktop-only" />
+          한 줌의 시, 단어가 흩어져 별이 되고, 다시 하나의 시가 됩니다<div class=""></div><br class="desktop-only" />
           시가 흐르는 영상과 카드를 감상하고, 시평을 나눠 보세요.
         </p>
         <div class="hero__actions">
@@ -93,12 +93,27 @@
       </div>
     </section>
 
+    <!-- LANDSCAPE GRID -->
+    <section class="section landscape" id="landscape">
+      <div class="container">
+        <div class="section__head section__head--row">
+          <div>
+            <p class="section__kicker">02 — LANDSCAPE</p>
+            <h2>가로로 흐르는 시</h2>
+            <p>제목·지은이·핵심 구절을 담은 5초 썸네일 영상입니다. 무음으로 반복 재생되며, 카드를 누르면 전체 영상이 열립니다.</p>
+          </div>
+          <span class="showcase__count" id="landscape-count"></span>
+        </div>
+        <div class="landscape__grid" id="landscape-grid"></div>
+      </div>
+    </section>
+
     <!-- GALLERY -->
     <section class="section section--alt" id="gallery">
       <div class="container">
         <div class="section__head section__head--row">
           <div>
-            <p class="section__kicker">02 — POEMS</p>
+            <p class="section__kicker">03 — POEMS</p>
             <h2>시 카드</h2>
             <p>카드를 누르면 배경 그림과 함께 시 전문이 화면에 펼쳐집니다.</p>
           </div>
@@ -114,7 +129,7 @@
     <section class="section" id="comments">
       <div class="container">
         <div class="section__head">
-          <p class="section__kicker">03 — RESPONSE</p>
+          <p class="section__kicker">04 — RESPONSE</p>
           <h2>선택한 작품의 시평</h2>
           <p>영상이나 카드를 선택하면 그 작품에 시평을 남길 수 있습니다. 시평은 이 브라우저에 저장됩니다.</p>
         </div>
@@ -146,7 +161,7 @@
       <div class="container">
         <div class="section__head section__head--row">
           <div>
-            <p class="section__kicker">04 — STUDIO</p>
+            <p class="section__kicker">05 — STUDIO</p>
             <h2>시 스튜디오</h2>
             <p>관리자와 주인만 여는 공간입니다. 시를 다듬고 카드·영상으로 발행할 수 있습니다.</p>
           </div>
@@ -154,12 +169,14 @@
         </div>
 
         <div class="studio__upload">
-          <button class="btn btn--primary btn--sm" id="video-upload-btn" type="button">동영상 업로드</button>
+          <button class="btn btn--primary btn--sm" id="video-upload-btn" type="button">동영상 업로드 - 파일에서 바로 올리기</button>
           <input id="video-upload-input" type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,video/*" hidden />
-          <label class="studio__upload-music" for="video-upload-music">
+
+          <!-- <label class="studio__upload-music" for="video-upload-music">
             <span>배경 음악</span>
             <select id="video-upload-music"></select>
-          </label>
+          </label> -->
+
           <p class="studio__upload-note" id="video-upload-note">
             MP4(H.264) · WebM · MOV 파일을 업로드할 수 있습니다. 업로드할 때 영상의 오디오 트랙을 확인해 ‘소리 있음/없음’을 표시하고, 배경 음악은 영상 소리와 함께 재생됩니다. 업로드한 영상은 이 브라우저에만 저장되며, 작품을 열면 공유 · 다운로드 · YouTube 업로드 버튼이 나타납니다.
           </p>
@@ -257,7 +274,7 @@
                 <span>작품 형태</span>
                 <div class="segmented segmented--sm" id="compose-type" role="group" aria-label="작품 형태 선택">
                   <button class="segmented__btn" type="button" data-publish-type="card">포트래이트, 카드(Portrait)</button>
-                  <button class="segmented__btn is-active" type="button" data-publish-type="video">랜드스테이프,발 유튜브영상 (Landscape)</button>
+                  <button class="segmented__btn is-active" type="button" data-publish-type="video">랜드스테이프    ||    발 유튜브영상 (Landscape)</button>
                 </div>
               </div>
               <label class="compose-field compose-field--wide">
@@ -361,7 +378,7 @@
       <div class="container">
         <div class="section__head section__head--row">
           <div>
-            <p class="section__kicker">05 — ARCHIVE</p>
+            <p class="section__kicker">06 — ARCHIVE</p>
             <h2>보관함</h2>
             <p>정리한 시는 이 브라우저에 저장됩니다. 공개 발행과는 별개입니다.</p>
           </div>
@@ -401,7 +418,7 @@
             <button class="btn btn--ghost btn--sm" id="poem-modal-share" type="button" hidden>공유</button>
             <button class="btn btn--ghost btn--sm" id="poem-modal-download" type="button" hidden>다운로드</button>
             <button class="btn btn--ghost btn--sm" id="poem-modal-youtube" type="button" hidden>YouTube 업로드</button>
-            <button class="btn btn--ghost btn--sm" id="poem-modal-delete" type="button" hidden>삭제</button>
+            <button class="btn btn--danger btn--sm" id="poem-modal-delete" type="button" hidden>삭제</button>
           </div>
           <p class="poem-modal__media-note" id="poem-modal-media-note" hidden></p>
           <div class="poem-modal__comments">
@@ -419,6 +436,19 @@
         </div>
       </div>
     </div>
+  </dialog>
+
+  <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog" class="confirm-dialog__inner">
+      <p class="confirm-dialog__kicker">DELETE</p>
+      <h2 id="confirm-title">작품을 삭제할까요?</h2>
+      <p class="confirm-dialog__message" id="confirm-message"></p>
+      <p class="confirm-dialog__note" id="confirm-note" hidden></p>
+      <div class="confirm-dialog__actions">
+        <button class="btn btn--ghost btn--sm" type="submit" value="cancel">취소</button>
+        <button class="btn btn--danger btn--sm" type="submit" value="confirm" id="confirm-accept">삭제</button>
+      </div>
+    </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -160,6 +160,17 @@ code {
   color: var(--ink);
 }
 .btn--ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--line-strong); }
+.btn--danger {
+  background: rgba(224, 139, 139, 0.1);
+  border-color: rgba(224, 139, 139, 0.5);
+  color: #f3c7c7;
+}
+.btn--danger:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #1b0d0d;
+  box-shadow: 0 12px 30px rgba(224, 139, 139, 0.22);
+}
 .btn--sm { padding: 8px 14px; font-size: 0.8rem; border-radius: 8px; }
 .btn--lg { padding: 15px 28px; font-size: 0.95rem; border-radius: 12px; }
 
@@ -454,6 +465,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   border: 0; background: transparent;
   color: var(--dim); font-size: 0.75rem;
   padding: 4px 6px;
+ 
 }
 .comment-delete:hover { color: var(--danger); }
 .empty-state { padding: 36px 8px; text-align: center; color: var(--dim); font-family: var(--serif); }
@@ -784,6 +796,91 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .video-controller__seek:disabled { opacity: 0.45; cursor: default; }
 .video-controller__seek:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 
+/* ---------------- Landscape grid — 5초 무음 썸네일 ---------------- */
+.landscape.section { padding-top: 0; }
+.landscape__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  padding: 4px;
+}
+.landscape__empty { grid-column: 1 / -1; }
+.landscape-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(11, 16, 25, 0.7);
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s;
+}
+.landscape-card:hover,
+.landscape-card:focus-visible {
+  transform: translateY(-5px);
+  border-color: var(--line-strong);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+}
+.landscape-card__stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #0b1019;
+}
+.landscape-card__stage .poem-canvas { position: absolute; inset: 0; }
+.landscape-card__play {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgba(7, 10, 17, 0.26);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+.landscape-card:hover .landscape-card__play,
+.landscape-card:focus-visible .landscape-card__play { opacity: 1; }
+.landscape-card__play > span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding-left: 3px;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  background: rgba(7, 10, 17, 0.62);
+  color: var(--gold-soft);
+  font-size: 0.85rem;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+}
+.landscape-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: var(--dim);
+}
+.landscape-card__tag { display: inline-flex; align-items: center; gap: 6px; }
+.landscape-card__tag::before {
+  content: "◌";
+  color: var(--gold);
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.landscape-card__go { color: var(--gold-soft); white-space: nowrap; }
+
+@media (max-width: 960px) {
+  .landscape__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .landscape__grid { grid-template-columns: 1fr; gap: 16px; }
+}
+
 /* ---------------- Gallery ---------------- */
 .gallery__nav { display: flex; align-items: center; gap: 8px; }
 .gallery__rail {
@@ -934,6 +1031,48 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .poem-modal.is-video .poem-modal__close:focus-visible {
   background: var(--gold);
   color: #070a11;
+}
+
+/* ---------------- 삭제 확인 팝업 ---------------- */
+.confirm-dialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: var(--panel-solid);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.confirm-dialog::backdrop {
+  background: rgba(3, 5, 9, 0.76);
+  backdrop-filter: blur(6px);
+}
+.confirm-dialog__inner { display: grid; gap: 10px; padding: 28px 26px 22px; }
+.confirm-dialog__kicker { font-size: 0.62rem; letter-spacing: 0.2em; color: var(--danger); }
+.confirm-dialog h2 {
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--gold-soft);
+}
+.confirm-dialog__message {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+.confirm-dialog__note {
+  font-size: 0.74rem;
+  line-height: 1.65;
+  color: var(--dim);
+  border-left: 2px solid rgba(224, 139, 139, 0.5);
+  padding-left: 10px;
+}
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 /* ---------------- Studio ---------------- */

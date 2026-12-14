@@ -7,6 +7,7 @@ const CATALOG_URL = './data/poems.json';
 const LOCAL_CATALOG_KEY = 'yeobaek.catalog.local.v1';
 const UPLOADS_KEY = 'yeobaek.uploads.v1';
 const DRAFT_KEY = 'yeobaek.studio.draft.v1';
+const DELETED_KEY = 'yeobaek.catalog.deleted.v1';
 
 export const DEFAULT_STYLE = {
   font: 'serif',
@@ -25,6 +26,7 @@ const FALLBACK_ITEMS = [
     id: 'fallback-1',
     type: 'video',
     title: '별이 되는 밤',
+    author: '데이비드',
     body: '해가 지면\n말들이 먼저 잠든다\n\n내가 아끼던 한 줄이\n창문 너머로 떠오른다',
     style: { ...DEFAULT_STYLE, effect: 'typewriter', border: 'gold', font: 'batang', music: 'ambient:night' },
   },
@@ -32,6 +34,7 @@ const FALLBACK_ITEMS = [
     id: 'fallback-2',
     type: 'video',
     title: '쉼표',
+    author: '데이비드',
     body: '문장을 멈추면\n그 자리에\n숲이 자란다',
     style: { ...DEFAULT_STYLE, effect: 'fade', border: 'frame' },
   },
@@ -62,6 +65,7 @@ function normalizeItem(item, index) {
     id: String(item.id || `item-${Date.now()}-${index}`),
     type: media ? 'video' : (item.type === 'video' ? 'video' : 'card'),
     title: String(item.title || '제목 없는 시'),
+    author: String(item.author || '').trim(),
     body: String(item.body ?? item.text ?? ''),
     createdAt: item.createdAt || new Date().toISOString(),
     style: { ...DEFAULT_STYLE, ...(item.style || {}) },
@@ -92,6 +96,22 @@ function readJSON(key, fallback) {
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
+  }
+}
+
+/** 정적 poems.json처럼 브라우저에서 고칠 수 없는 작품은 삭제 ID를 기억해 로컬에서 숨깁니다. */
+function readDeletedIds() {
+  const saved = readJSON(DELETED_KEY, []);
+  return Array.isArray(saved) ? saved.map(String) : [];
+}
+
+function writeDeletedIds(ids) {
+  const unique = Array.from(new Set(ids.map(String)));
+  try {
+    localStorage.setItem(DELETED_KEY, JSON.stringify(unique));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -132,10 +152,16 @@ export async function loadPublished() {
 
   const uploads = loadUploads();
   const local = readJSON(LOCAL_CATALOG_KEY, null);
+  const deleted = new Set(readDeletedIds());
+  const visible = (items) => items.filter((item) => !deleted.has(item.id));
+
   if (local && Array.isArray(local.items)) {
-    return { items: mergeUnique(uploads, normalizeCatalog(local)), source: 'local' };
+    return { items: visible(mergeUnique(uploads, normalizeCatalog(local))), source: 'local' };
   }
-  return { items: mergeUnique(uploads, base), source: uploads.length ? 'mixed' : 'file' };
+  return {
+    items: visible(mergeUnique(uploads, base)),
+    source: uploads.length ? 'mixed' : 'file',
+  };
 }
 
 export function hasLocalCatalog() {
@@ -143,17 +169,54 @@ export function hasLocalCatalog() {
 }
 
 export function resetLocalCatalog() {
-  try { localStorage.removeItem(LOCAL_CATALOG_KEY); } catch { /* noop */ }
+  try {
+    localStorage.removeItem(LOCAL_CATALOG_KEY);
+    localStorage.removeItem(DELETED_KEY);
+  } catch { /* noop */ }
+}
+
+/**
+ * 목록에서 작품을 삭제합니다.
+ * 업로드·로컬 발행본은 저장소에서 바로 지우고, poems.json처럼 파일로 제공되는 작품은
+ * 삭제 ID를 기억해 이 브라우저에서 보이지 않게 합니다. (원본 파일은 삭제하지 않습니다.)
+ */
+export function deleteCatalogItem(id) {
+  const key = String(id || '');
+  if (!key) return false;
+
+  const uploads = loadUploads();
+  const nextUploads = uploads.filter((item) => item.id !== key);
+  if (nextUploads.length !== uploads.length && !saveUploads(nextUploads)) return false;
+
+  const local = readJSON(LOCAL_CATALOG_KEY, null);
+  if (local && Array.isArray(local.items)) {
+    const nextItems = local.items.filter((item) => String(item.id) !== key);
+    if (nextItems.length !== local.items.length) {
+      try {
+        localStorage.setItem(LOCAL_CATALOG_KEY, JSON.stringify({ ...local, items: nextItems }));
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  const deleted = readDeletedIds();
+  if (!deleted.includes(key) && !writeDeletedIds([...deleted, key])) return false;
+  return true;
 }
 
 /** 카탈로그를 로컬에 반영하고 poems.json 파일로 다운로드합니다. 업로드 영상은 별도 보관합니다. */
 export function publishCatalog(items) {
+  const published = normalizeCatalog(items).filter((item) => !item.media);
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
-    items: normalizeCatalog(items).filter((item) => !item.media),
+    items: published,
   };
   try { localStorage.setItem(LOCAL_CATALOG_KEY, JSON.stringify(payload)); } catch { /* noop */ }
+  // 다시 발행한 작품은 이전에 삭제 표시가 있어도 보이도록 되살립니다.
+  const publishedIds = new Set(published.map((item) => item.id));
+  writeDeletedIds(readDeletedIds().filter((id) => !publishedIds.has(id)));
   downloadText('poems.json', JSON.stringify(payload, null, 2));
   return payload;
 }

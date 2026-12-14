@@ -436,7 +436,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
 /**
  * @param {HTMLElement} container
  * @param {{title?: string, body?: string, style?: object, media?: object}} item
- * @param {{muted?: boolean}} options
+ * @param {{muted?: boolean, author?: string, emptyMessage?: string}} options
  */
 export function createPlayer(container, item, options = {}) {
   if (item.media && item.media.id) return createUploadedVideoPlayer(container, item, options);
@@ -517,14 +517,26 @@ export function createPlayer(container, item, options = {}) {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${Math.max(15, Math.round(w * 0.032))}px ${fontFamily}`;
+    const titleSize = Math.max(15, Math.round(w * 0.032));
+    const titleY = Math.max(42, h * 0.12);
+    ctx.font = `600 ${titleSize}px ${fontFamily}`;
     ctx.fillStyle = 'rgba(226, 210, 173, 0.92)';
-    ctx.fillText(title, w / 2, Math.max(42, h * 0.12), w - 80);
+    ctx.fillText(title, w / 2, titleY, w - 80);
+
+    // 썸네일처럼 지은이를 함께 보여줄 때만 제목 아래에 조용히 덧붙입니다.
+    if (options.author) {
+      ctx.font = `400 ${Math.max(10, Math.round(w * 0.019))}px ${fontFamily}`;
+      ctx.fillStyle = 'rgba(226, 210, 173, 0.62)';
+      ctx.fillText(`지은이 · ${options.author}`, w / 2, titleY + titleSize * 1.35, w - 80);
+    }
 
     if (!lines.length) {
-      ctx.font = `${Math.max(14, Math.round(w * 0.026))}px ${fontFamily}`;
-      ctx.fillStyle = 'rgba(236, 230, 218, 0.75)';
-      ctx.fillText('시를 입력해 주세요', w / 2, h / 2);
+      const emptyMessage = options.emptyMessage === undefined ? '시를 입력해 주세요' : options.emptyMessage;
+      if (emptyMessage) {
+        ctx.font = `${Math.max(14, Math.round(w * 0.026))}px ${fontFamily}`;
+        ctx.fillStyle = 'rgba(236, 230, 218, 0.75)';
+        ctx.fillText(emptyMessage, w / 2, h / 2);
+      }
       return;
     }
 
@@ -620,6 +632,10 @@ export function createPlayer(container, item, options = {}) {
     canvas,
     play,
     pause,
+    seek(time) {
+      elapsed = clamp(Number(time) || 0, 0, Math.max(0, duration - 0.01));
+      drawFrame(elapsed);
+    },
     setMuted,
     get muted() { return muted; },
     get hasAudio() { return music.hasMusic; },

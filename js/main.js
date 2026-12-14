@@ -6,12 +6,15 @@ import { listPoems, getPoem, savePoem, removePoem, exportPoems } from './library
 import {
   loadPublished, listItemComments, addItemComment, removeItemComment,
   loadUploads, saveUploads, makeItemId, DEFAULT_STYLE, DEFAULT_UPLOAD_MUSIC,
+  deleteCatalogItem,
 } from './data.js';
 import {
   inspectVideo, saveVideoFile, deleteVideoFile, formatLabel, safeName, inferVideoMime,
 } from './media.js';
 import { createCarousel } from './carousel.js';
 import { createGallery, createViewer } from './gallery.js';
+import { createLandscapeGrid } from './landscape.js';
+import { createConfirm } from './confirm.js';
 import { initStudio } from './studio.js';
 import { isUnlocked } from './auth.js';
 
@@ -64,8 +67,10 @@ let toastTimer = null;
 let visualizeTimer = null;
 let carousel = null;
 let gallery = null;
+let landscape = null;
 let viewer = null;
 let studio = null;
+let confirmDialog = null;
 
 function toast(message, isError = false) {
   dom.toast.textContent = message;
@@ -267,7 +272,42 @@ function selectPoem(item) {
 
 function openPoem(item) {
   selectPoem(item);
+  landscape?.pauseAll();
   viewer?.open(item);
+}
+
+/* ---------------- 목록에서 삭제 (확인 팝업 포함) ---------------- */
+async function requestDelete(item) {
+  if (!item || !confirmDialog) return;
+  const uploaded = Boolean(item.media && item.media.id);
+  const isVideo = uploaded || item.type === 'video';
+  const noun = uploaded ? '동영상' : (isVideo ? '영상' : '카드');
+
+  const confirmed = await confirmDialog.ask({
+    titleText: isVideo ? '영상을 삭제할까요?' : '시 카드를 삭제할까요?',
+    messageText: `“${item.title}” ${noun}을(를) 목록에서 삭제합니다.`,
+    noteText: uploaded
+      ? '이 브라우저에 저장된 원본 동영상 파일도 함께 삭제됩니다. 되돌릴 수 없습니다.'
+      : '이 브라우저의 홈페이지 목록에서 삭제되며, 새로고침해도 표시되지 않습니다.',
+  });
+  if (!confirmed) return false;
+
+  if (!deleteCatalogItem(item.id)) {
+    toast('삭제 정보를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.', true);
+    return false;
+  }
+
+  if (uploaded) {
+    try {
+      await deleteVideoFile(item.media.id);
+    } catch {
+      toast('목록에서는 삭제했지만 저장된 동영상 파일을 지우지 못했습니다.', true);
+    }
+  }
+
+  applyCatalog(state.catalog.filter((entry) => entry.id !== item.id));
+  toast(uploaded ? '동영상과 저장된 파일을 삭제했습니다.' : '목록에서 삭제했습니다.');
+  return true;
 }
 
 /* ---------------- 로컬 동영상 업로드 ---------------- */
@@ -358,14 +398,6 @@ async function handleVideoUpload(file) {
   }
 }
 
-async function removeUploadedItem(item) {
-  if (!item || !item.media) return;
-  const remaining = loadUploads().filter((entry) => entry.id !== item.id);
-  if (!saveUploads(remaining)) throw new Error('업로드 목록을 갱신하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
-  await deleteVideoFile(item.media.id);
-  applyCatalog(state.catalog.filter((entry) => entry.id !== item.id));
-}
-
 /* ---------------- 보관함 ---------------- */
 function renderLibrary() {
   const items = listPoems();
@@ -441,6 +473,7 @@ function applyCatalog(items) {
   dom.showcaseCount.textContent = `영상 ${videos.length}편`;
   carousel?.setItems(videos);
   gallery?.setItems(state.catalog);
+  landscape?.setItems(videos);
 
   if (!state.selected || !state.catalog.some((item) => item.id === state.selected.id)) {
     state.selected = null;
@@ -597,6 +630,9 @@ function wireEvents() {
   document.querySelector('.site-nav a[href="#write"]').addEventListener('click', () => {
     if (!isUnlocked()) setTimeout(() => $('studio-passcode').focus(), 420);
   });
+
+  // 전체 영상 뷰어가 닫히면 보이던 썸네일 루프를 다시 시작합니다.
+  $('poem-modal').addEventListener('close', () => landscape?.resume());
 }
 
 function initSettings() {
@@ -608,6 +644,15 @@ function initSettings() {
 function init() {
   initSettings();
   initUploadMusic();
+
+  confirmDialog = createConfirm({
+    dialog: $('confirm-dialog'),
+    title: $('confirm-title'),
+    message: $('confirm-message'),
+    note: $('confirm-note'),
+    accept: $('confirm-accept'),
+  });
+
   wireEvents();
   renderLibrary();
   setPoemText(SAMPLE_POEM);
@@ -635,7 +680,7 @@ function init() {
     },
     renderComments: renderThread,
     onCommentAdded: (poemId, data) => addItemComment(poemId, data),
-    onDeleteUpload: removeUploadedItem,
+    onDelete: requestDelete,
     toast,
   });
 
@@ -653,6 +698,13 @@ function init() {
   gallery = createGallery({
     rail: $('gallery-rail'),
     countElement: dom.galleryCount,
+    items: [],
+    onSelect: openPoem,
+  });
+
+  landscape = createLandscapeGrid({
+    root: $('landscape-grid'),
+    countElement: $('landscape-count'),
     items: [],
     onSelect: openPoem,
   });
