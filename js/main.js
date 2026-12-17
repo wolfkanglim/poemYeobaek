@@ -722,6 +722,7 @@ function init() {
       authorSaveBtn: $('save-author-btn'),
       backgroundSelect: $('compose-bg-preset'),
       backgroundInput: $('compose-bg-url'),
+      backgroundThumbs: $('compose-bg-thumbs'),
       musicSelect: $('compose-music-preset'),
       musicInput: $('compose-music-url'),
       fontSelect: $('compose-font'),

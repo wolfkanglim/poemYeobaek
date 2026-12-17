@@ -7,14 +7,73 @@ import {
   loadSavedAuthor, saveAuthor, DEFAULT_STYLE,
 } from './data.js';
 
-const BG_PRESETS = [
-  { value: '', label: '배경 없음 (그라데이션)' },
-  { value: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1400&q=80', label: '별빛 산야' },
-  { value: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=80', label: '저녁 노을' },
-  { value: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1400&q=80', label: '숲' },
-  { value: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1400&q=80', label: '호수' },
-  { value: 'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1400&q=80', label: '밤 도시' },
+/** 정적 사이트라 서버 폴더를 직접 읽을 수 없으므로 images 폴더 구성을 그대로 등록합니다. */
+function makeBackgroundFolder(id, label, dir, files) {
+  const prefix = dir ? `./images/${dir}/` : './images/';
+  return {
+    id,
+    label,
+    images: files.map((file) => {
+      const dot = file.lastIndexOf('.');
+      const base = dot > 0 ? file.slice(0, dot) : file;
+      const extension = dot > 0 ? file.slice(dot).toLowerCase() : '';
+      return {
+        value: `${prefix}${file}`,
+        // webp는 썸네일 생성 대상에서 제외해 원본을 그대로 사용합니다.
+        thumb: extension === '.webp' ? `${prefix}${file}` : `./images/thumbs/${dir || 'root'}/${base}.jpg`,
+        label: base,
+      };
+    }),
+  };
+}
+
+const BG_LIBRARY = [
+  makeBackgroundFolder('root', '기본 (images)', '', [
+    'wolf-avatar2.jpeg', 'wolf-avatar3.jpeg', 'wondrous.webp',
+  ]),
+  makeBackgroundFolder('blue-sky', 'blue-sky', 'blue-sky', [
+    'bluesky.jpg', 'bluesky2.jpg', 'bluesky3.jpg', 'bluesky4.jpg',
+    'bluesky5.jpg', 'bluesky6.jpg', 'bluesky7.jpg',
+  ]),
+  makeBackgroundFolder('collection', 'collection', 'collection', [
+    'greentree.jpg', 'openbook.jpg', 'redflower.jpg',
+    'sunsetbeach.jpg', 'sunsetsea.jpg', 'whiteflower.jpg',
+  ]),
+  makeBackgroundFolder('mountains', 'mountains', 'mountains', [
+    'negx.jpg', 'negz.jpg', 'posx.jpg', 'posz.jpg',
+  ]),
+  makeBackgroundFolder('nebula', 'nebula', 'nebula', [
+    'skybox_back.png', 'skybox_down.png', 'skybox_front.png',
+    'skybox_left.png', 'skybox_right.png', 'skybox_up.png',
+  ]),
+  makeBackgroundFolder('night-sky-blue', 'night-sky-blue', 'night-sky-blue', [
+    'bkg1_back.png', 'bkg1_bot.png', 'bkg1_front.png',
+    'bkg1_left.png', 'bkg1_right.png', 'bkg1_top.png',
+  ]),
+  makeBackgroundFolder('undersea', 'undersea', 'undersea', [
+    'undersea_1.png', 'undersea_2.png', 'undersea_3.png',
+    'undersea_4.png', 'undersea_5.jpg',
+  ]),
+  makeBackgroundFolder('waterfalls', 'waterfalls', 'waterfalls', [
+    'falls1.jpg', 'falls2.jpg', 'falls3.jpg',
+    'falls4.jpg', 'falls5.jpg', 'falls6.jpg',
+  ]),
+  {
+    id: 'online',
+    label: '온라인 프리셋',
+    images: [
+      { value: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1400&q=80', label: '별빛 산야' },
+      { value: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=80', label: '저녁 노을' },
+      { value: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1400&q=80', label: '숲' },
+      { value: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1400&q=80', label: '호수' },
+      { value: 'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1400&q=80', label: '밤 도시' },
+    ].map((image) => ({ ...image, thumb: image.value })),
+  },
 ];
+
+const BG_FOLDER_OPTIONS = BG_LIBRARY.map(({ id, label }) => ({ value: id, label }));
+const BG_SLOT_COUNT = 12;
+const BG_ORDER_KEY = 'yeobaek.studio.bgslots.v1';
 
 const MUSIC_PRESETS = [
   { value: '', label: '음악 없음' },
@@ -36,7 +95,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
     titleInput, authorInput, authorSaveBtn,
-    backgroundSelect, backgroundInput, musicSelect, musicInput,
+    backgroundSelect, backgroundInput, backgroundThumbs, musicSelect, musicInput,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, resetBtn,
@@ -45,9 +104,187 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let previewPlayer = null;
   let previewTimer = null;
   let suggestedTitle = '';
+  let draggingSlot = null;
+  let suppressThumbClick = false;
+  let selectedThumbValue = '';
+  let backgroundOrders = loadBackgroundOrders();
 
-  fillSelect(backgroundSelect, BG_PRESETS);
+  fillSelect(backgroundSelect, BG_FOLDER_OPTIONS);
   fillSelect(musicSelect, MUSIC_PRESETS);
+
+  function loadBackgroundOrders() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(BG_ORDER_KEY) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveBackgroundOrders() {
+    try {
+      localStorage.setItem(BG_ORDER_KEY, JSON.stringify(backgroundOrders));
+    } catch { /* 저장할 수 없으면 현재 화면 순서만 유지합니다. */ }
+  }
+
+  function backgroundSlots(folder) {
+    const byValue = new Map(folder.images.map((image) => [image.value, image]));
+    const saved = Array.isArray(backgroundOrders[folder.id]) ? backgroundOrders[folder.id] : [];
+    const slots = [];
+    const used = new Set();
+
+    for (let index = 0; index < BG_SLOT_COUNT; index += 1) {
+      const image = typeof saved[index] === 'string' ? byValue.get(saved[index]) : null;
+      if (image && !used.has(image.value)) {
+        slots.push(image);
+        used.add(image.value);
+      } else {
+        slots.push(null);
+      }
+    }
+
+    // 새로 추가된 폴더 이미지는 빈 슬롯부터 자동으로 채웁니다.
+    folder.images.forEach((image) => {
+      if (used.has(image.value)) return;
+      const emptyIndex = slots.findIndex((slot) => !slot);
+      if (emptyIndex !== -1) {
+        slots[emptyIndex] = image;
+        used.add(image.value);
+      }
+    });
+
+    return slots;
+  }
+
+  function selectedFolder() {
+    return BG_LIBRARY.find((folder) => folder.id === backgroundSelect.value) || BG_LIBRARY[0];
+  }
+
+  function folderForBackground(value) {
+    const target = String(value || '').trim();
+    if (!target) return null;
+    return BG_LIBRARY.find((folder) => folder.images.some((image) => image.value === target)) || null;
+  }
+
+  function currentBackground() {
+    return backgroundInput.value.trim() || selectedThumbValue;
+  }
+
+  function orderedBackgrounds() {
+    return backgroundSlots(selectedFolder())
+      .filter(Boolean)
+      .map((image) => image.value);
+  }
+
+  function syncBackgroundThumbs() {
+    if (!backgroundThumbs) return;
+    const current = currentBackground();
+    backgroundThumbs.querySelectorAll('[data-bg]').forEach((button) => {
+      button.classList.toggle('is-active', button.dataset.bg === current);
+    });
+  }
+
+  function clearDropTargets() {
+    if (!backgroundThumbs) return;
+    backgroundThumbs.querySelectorAll('.is-drop-target').forEach((slot) => {
+      slot.classList.remove('is-drop-target');
+    });
+  }
+
+  function swapSlots(folder, from, to) {
+    if (from === to) return;
+    const slots = backgroundSlots(folder);
+    if (from < 0 || from >= slots.length || to < 0 || to >= slots.length) return;
+    [slots[from], slots[to]] = [slots[to], slots[from]];
+    backgroundOrders[folder.id] = slots.map((image) => (image ? image.value : ''));
+    saveBackgroundOrders();
+    renderBackgroundThumbs();
+  }
+
+  function renderBackgroundThumbs() {
+    if (!backgroundThumbs) return;
+    const folder = selectedFolder();
+    const slots = backgroundSlots(folder);
+    backgroundThumbs.replaceChildren();
+
+    slots.forEach((image, index) => {
+      const slot = document.createElement(image ? 'button' : 'div');
+      slot.className = `compose-bg-thumb${image ? '' : ' compose-bg-thumb--empty'}`;
+      slot.dataset.slot = String(index);
+
+      if (image) {
+        slot.type = 'button';
+        slot.draggable = true;
+        slot.dataset.bg = image.value;
+        slot.title = image.label;
+        slot.setAttribute('aria-label', `배경 그림: ${image.label}`);
+
+        const thumbnail = document.createElement('img');
+        thumbnail.src = image.thumb;
+        thumbnail.alt = '';
+        thumbnail.loading = 'lazy';
+        thumbnail.decoding = 'async';
+        thumbnail.draggable = false;
+        slot.appendChild(thumbnail);
+
+        slot.addEventListener('click', () => {
+          if (suppressThumbClick) return;
+          selectedThumbValue = image.value;
+          backgroundInput.value = '';
+          syncBackgroundThumbs();
+          renderPreview();
+        });
+
+        slot.addEventListener('dragstart', (event) => {
+          draggingSlot = index;
+          suppressThumbClick = true;
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(index));
+          }
+          slot.classList.add('is-dragging');
+        });
+
+        slot.addEventListener('dragend', () => {
+          draggingSlot = null;
+          slot.classList.remove('is-dragging');
+          clearDropTargets();
+          setTimeout(() => { suppressThumbClick = false; }, 0);
+        });
+      } else {
+        slot.setAttribute('aria-label', '빈 썸네일');
+      }
+
+      slot.addEventListener('dragover', (event) => {
+        if (draggingSlot === null) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        clearDropTargets();
+        slot.classList.add('is-drop-target');
+      });
+
+      slot.addEventListener('dragleave', (event) => {
+        if (!event.relatedTarget || !slot.contains(event.relatedTarget)) {
+          slot.classList.remove('is-drop-target');
+        }
+      });
+
+      slot.addEventListener('drop', (event) => {
+        if (draggingSlot === null) return;
+        event.preventDefault();
+        const source = draggingSlot;
+        const target = Number(slot.dataset.slot);
+        draggingSlot = null;
+        clearDropTargets();
+        setTimeout(() => { suppressThumbClick = false; }, 0);
+        if (Number.isInteger(target) && target !== source) swapSlots(folder, source, target);
+      });
+
+      backgroundThumbs.appendChild(slot);
+    });
+
+    syncBackgroundThumbs();
+  }
 
   function syncLock() {
     const unlocked = isUnlocked();
@@ -79,11 +316,15 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   }
 
   function readForm() {
-    const selectedBackground = backgroundInput.value.trim() || backgroundSelect.value;
+    const manualBackground = backgroundInput.value.trim();
+    const sequence = orderedBackgrounds();
+    const backgrounds = manualBackground ? [manualBackground] : sequence;
+    const selectedBackground = manualBackground || selectedThumbValue || backgrounds[0] || '';
     const selectedMusic = musicInput.value.trim() || musicSelect.value;
     const style = {
       font: fontSelect.value || DEFAULT_STYLE.font,
       background: selectedBackground,
+      backgrounds,
       music: selectedMusic,
       border: borderSelect.value || DEFAULT_STYLE.border,
       effect: effectSelect.value || DEFAULT_STYLE.effect,
@@ -107,8 +348,32 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   function applyForm(form) {
     titleInput.value = form.title || '';
     authorInput.value = form.author || loadSavedAuthor();
-    backgroundSelect.value = BG_PRESETS.some((preset) => preset.value === form.style?.background) ? form.style.background : '';
-    backgroundInput.value = BG_PRESETS.some((preset) => preset.value === form.style?.background) ? '' : (form.style?.background || '');
+    const background = form.style?.background || '';
+    const savedBackgrounds = Array.isArray(form.style?.backgrounds)
+      ? form.style.backgrounds.map(String).filter(Boolean)
+      : [];
+    const folder = folderForBackground(background) || folderForBackground(savedBackgrounds[0]);
+    if (folder && savedBackgrounds.length) {
+      const slots = new Array(BG_SLOT_COUNT).fill('');
+      let cursor = 0;
+      savedBackgrounds.forEach((value) => {
+        if (cursor < BG_SLOT_COUNT && folder.images.some((image) => image.value === value)) {
+          slots[cursor] = value;
+          cursor += 1;
+        }
+      });
+      backgroundOrders[folder.id] = slots;
+      saveBackgroundOrders();
+    }
+    if (folder) {
+      backgroundInput.value = '';
+      selectedThumbValue = background;
+    } else {
+      backgroundInput.value = background;
+      selectedThumbValue = '';
+    }
+    backgroundSelect.value = folder ? folder.id : BG_LIBRARY[0].id;
+    renderBackgroundThumbs();
     musicSelect.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? form.style.music : '';
     musicInput.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? '' : (form.style?.music || '');
     fontSelect.value = form.style?.font || DEFAULT_STYLE.font;
@@ -119,6 +384,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     effectSelect.value = form.style?.effect || DEFAULT_STYLE.effect;
     durationInput.value = form.style?.duration || DEFAULT_STYLE.duration;
     typeButtons.forEach((button) => button.classList.toggle('is-active', button.dataset.publishType === form.type));
+    syncBackgroundThumbs();
   }
 
   function renderPreview() {
@@ -163,6 +429,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   }
 
   function schedulePreview() {
+    syncBackgroundThumbs();
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, 180);
   }
@@ -209,10 +476,18 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   [
     titleInput, authorInput, fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput,
-    backgroundSelect, backgroundInput, musicSelect, musicInput,
+    backgroundInput, musicSelect, musicInput,
   ].forEach((control) => {
     control.addEventListener('input', schedulePreview);
     control.addEventListener('change', schedulePreview);
+  });
+
+  backgroundSelect.addEventListener('change', () => {
+    backgroundInput.value = '';
+    const first = backgroundSlots(selectedFolder()).find(Boolean);
+    selectedThumbValue = first ? first.value : '';
+    renderBackgroundThumbs();
+    renderPreview();
   });
 
   authorSaveBtn.addEventListener('click', () => {
@@ -245,6 +520,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     toast('샘플 목록으로 되돌렸습니다.');
   });
 
+  renderBackgroundThumbs();
   applyForm(loadDraft());
   syncLock();
 

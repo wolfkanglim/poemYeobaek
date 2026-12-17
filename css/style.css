@@ -1127,6 +1127,49 @@ kbd {
 .compose-size { display: grid; gap: 4px; }
 .compose-size > span { font-size: 0.72rem; color: var(--dim); }
 .compose-size select { padding: 8px 10px; }
+.compose-bg-thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.compose-bg-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b1019;
+  cursor: grab;
+  transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+}
+.compose-bg-thumb img {
+  width: 100%; height: 100%;
+  display: block; object-fit: cover;
+  opacity: 0.84;
+  transition: opacity 0.2s, transform 0.25s;
+  pointer-events: none;
+}
+.compose-bg-thumb--empty {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.018);
+  cursor: default;
+}
+.compose-bg-thumb:hover img,
+.compose-bg-thumb:focus-visible img { opacity: 1; transform: scale(1.04); }
+.compose-bg-thumb.is-active {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(201, 173, 114, 0.28);
+}
+.compose-bg-thumb.is-active img { opacity: 1; }
+.compose-bg-thumb.is-dragging { opacity: 0.35; }
+.compose-bg-thumb.is-drop-target,
+.compose-bg-thumb--empty.is-drop-target {
+  border-color: var(--gold);
+  border-style: solid;
+  box-shadow: 0 0 0 2px rgba(201, 173, 114, 0.45);
+}
+.compose-bg-thumb:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .compose-field textarea { font-family: var(--serif); line-height: 1.8; }
 .compose-field .segmented { align-self: start; }
 .compose-preview {

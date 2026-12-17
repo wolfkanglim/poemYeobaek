@@ -450,8 +450,27 @@ export function createPlayer(container, item, options = {}) {
   const duration = clamp(Number(style.duration) || 12, 4, 60);
   const effect = style.effect || 'fade';
   const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
-  const lines = String(item.body || '').split('\n').map((line) => line.trim()).filter(Boolean);
   const title = String(item.title || '제목 없는 시');
+
+  // 빈 줄이 하나 지날 때마다 다음 연(stanza)으로 보고 배경 이미지를 순환시킵니다.
+  const lines = [];
+  const lineStanzas = [];
+  let stanza = 0;
+  String(item.body || '').split(/\r?\n/).forEach((raw) => {
+    const text = raw.trim();
+    if (!text) {
+      if (lines.length) stanza += 1;
+      return;
+    }
+    lines.push(text);
+    lineStanzas.push(stanza);
+  });
+
+  const backgroundSources = (Array.isArray(style.backgrounds) ? style.backgrounds : [])
+    .map((source) => String(source || '').trim())
+    .filter(Boolean);
+  const fallbackBackground = String(style.background || '').trim();
+  if (!backgroundSources.length && fallbackBackground) backgroundSources.push(fallbackBackground);
 
   const canvas = document.createElement('canvas');
   canvas.className = 'poem-canvas';
@@ -462,7 +481,6 @@ export function createPlayer(container, item, options = {}) {
 
   let cssWidth = 1;
   let cssHeight = 1;
-  let bgImage = null;
   let playing = false;
   let muted = options.muted !== false;
   let elapsed = 0;
@@ -472,11 +490,21 @@ export function createPlayer(container, item, options = {}) {
   let observer = null;
   let resizeHandler = null;
 
-  if (style.background) {
+  const backgroundImages = new Array(backgroundSources.length).fill(null);
+  backgroundSources.forEach((source, index) => {
     const image = new Image();
-    image.onload = () => { bgImage = image; drawFrame(elapsed); };
-    image.onerror = () => { bgImage = null; drawFrame(elapsed); };
-    image.src = style.background;
+    image.onload = () => { backgroundImages[index] = image; drawFrame(elapsed); };
+    image.onerror = () => { backgroundImages[index] = null; };
+    image.src = source;
+  });
+
+  function backgroundImageAt(time) {
+    if (!backgroundImages.length) return null;
+    if (!lines.length) return backgroundImages[0];
+    const perLine = duration / lines.length;
+    const lineIndex = clamp(Math.floor(time / perLine), 0, lines.length - 1);
+    const stanzaIndex = lineStanzas[lineIndex] || 0;
+    return backgroundImages[stanzaIndex % backgroundImages.length];
   }
 
   function resize() {
@@ -499,6 +527,7 @@ export function createPlayer(container, item, options = {}) {
     const h = cssHeight;
     ctx.clearRect(0, 0, w, h);
 
+    const bgImage = backgroundImageAt(time);
     if (bgImage) {
       const drift = effect === 'parallax' ? Math.sin(time * 0.35) * 12 : 0;
       drawCover(ctx, bgImage, w, h, drift);
