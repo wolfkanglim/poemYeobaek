@@ -238,6 +238,14 @@
                   <input id="compose-title" type="text" maxlength="60" placeholder="시 제목" />
                 </label>
                 <div class="compose-field">
+                  <span>작가</span>
+                  <div class="compose-author-row">
+                    <label class="sr-only" for="compose-author">작가 이름</label>
+                    <input id="compose-author" type="text" maxlength="40" placeholder="이름" autocomplete="name" />
+                    <button class="btn btn--ghost btn--sm" id="save-author-btn" type="button">저장</button>
+                  </div>
+                </div>
+                <div class="compose-field">
                   <span>작품 형태</span>
                   <div class="segmented segmented--sm" id="compose-type" role="group" aria-label="작품 형태 선택">
                     <button class="segmented__btn" type="button" data-publish-type="card">포트래이트, 카드(Portrait)</button>
@@ -257,6 +265,53 @@
                     <option value="dodum">Gowun Dodum</option>
                   </select>
                 </label>
+                <div class="compose-field compose-field--wide">
+                  <span>폰트 크기</span>
+                  <div class="compose-size-row">
+                    <label class="compose-size">
+                      <span>제목</span>
+                      <select id="compose-title-size">
+                        <option value="">자동</option>
+                        <option value="18">18px</option>
+                        <option value="20">20px</option>
+                        <option value="24">24px</option>
+                        <option value="28">28px</option>
+                        <option value="32">32px</option>
+                        <option value="36">36px</option>
+                        <option value="40">40px</option>
+                        <option value="48">48px</option>
+                      </select>
+                    </label>
+                    <label class="compose-size">
+                      <span>작가</span>
+                      <select id="compose-author-size">
+                        <option value="">자동</option>
+                        <option value="11">11px</option>
+                        <option value="12">12px</option>
+                        <option value="14">14px</option>
+                        <option value="16">16px</option>
+                        <option value="18">18px</option>
+                        <option value="20">20px</option>
+                        <option value="24">24px</option>
+                      </select>
+                    </label>
+                    <label class="compose-size">
+                      <span>본문</span>
+                      <select id="compose-body-size">
+                        <option value="">자동</option>
+                        <option value="14">14px</option>
+                        <option value="16">16px</option>
+                        <option value="18">18px</option>
+                        <option value="20">20px</option>
+                        <option value="22">22px</option>
+                        <option value="24">24px</option>
+                        <option value="28">28px</option>
+                        <option value="32">32px</option>
+                        <option value="36">36px</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
                 <label class="compose-field">
                   <span>보더 스타일</span>
                   <select id="compose-border">

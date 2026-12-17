@@ -13,6 +13,11 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+function resolveFontSize(value, fallback, min = 8, max = 120) {
+  const size = Number(value);
+  return Number.isFinite(size) && size > 0 ? clamp(size, min, max) : fallback;
+}
+
 const SILENT_MUSIC = new Set(['', 'none', 'off', 'silent']);
 
 const CONTROLLER_ICONS = {
@@ -517,7 +522,7 @@ export function createPlayer(container, item, options = {}) {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const titleSize = Math.max(15, Math.round(w * 0.032));
+    const titleSize = resolveFontSize(style.titleSize, Math.max(15, Math.round(w * 0.032)));
     const titleY = Math.max(42, h * 0.12);
     ctx.font = `600 ${titleSize}px ${fontFamily}`;
     ctx.fillStyle = 'rgba(226, 210, 173, 0.92)';
@@ -525,7 +530,7 @@ export function createPlayer(container, item, options = {}) {
 
     // 썸네일처럼 지은이를 함께 보여줄 때만 제목 아래에 조용히 덧붙입니다.
     if (options.author) {
-      ctx.font = `400 ${Math.max(10, Math.round(w * 0.019))}px ${fontFamily}`;
+      ctx.font = `400 ${resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)))}px ${fontFamily}`;
       ctx.fillStyle = 'rgba(226, 210, 173, 0.62)';
       ctx.fillText(`지은이 · ${options.author}`, w / 2, titleY + titleSize * 1.35, w - 80);
     }
@@ -540,7 +545,7 @@ export function createPlayer(container, item, options = {}) {
       return;
     }
 
-    const fontSize = clamp(Math.round(w * 0.033), 15, 30);
+    const fontSize = resolveFontSize(style.bodySize, clamp(Math.round(w * 0.033), 15, 30));
     const lineHeight = fontSize * 1.85;
     const perLine = duration / lines.length;
     const startY = h / 2 - (lines.length * lineHeight) / 2 + lineHeight / 2;

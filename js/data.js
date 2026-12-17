@@ -8,6 +8,7 @@ const LOCAL_CATALOG_KEY = 'yeobaek.catalog.local.v1';
 const UPLOADS_KEY = 'yeobaek.uploads.v1';
 const DRAFT_KEY = 'yeobaek.studio.draft.v1';
 const DELETED_KEY = 'yeobaek.catalog.deleted.v1';
+const AUTHOR_KEY = 'yeobaek.studio.author.v1';
 
 export const DEFAULT_STYLE = {
   font: 'serif',
@@ -228,7 +229,22 @@ export function makeItemId() {
 
 export function loadDraft() {
   const draft = readJSON(DRAFT_KEY, null) || {};
-  return { ...DEFAULT_STYLE, title: '', body: '', type: 'video', ...draft };
+  return { ...DEFAULT_STYLE, title: '', author: '', body: '', type: 'video', ...draft };
+}
+
+export function loadSavedAuthor() {
+  try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch { return ''; }
+}
+
+export function saveAuthor(name) {
+  try {
+    const value = String(name || '').trim();
+    if (value) localStorage.setItem(AUTHOR_KEY, value);
+    else localStorage.removeItem(AUTHOR_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function saveDraft(draft) {

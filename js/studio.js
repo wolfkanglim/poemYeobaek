@@ -2,7 +2,10 @@
 
 import { createPlayer } from './player.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
-import { publishCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog, DEFAULT_STYLE } from './data.js';
+import {
+  publishCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
+  loadSavedAuthor, saveAuthor, DEFAULT_STYLE,
+} from './data.js';
 
 const BG_PRESETS = [
   { value: '', label: '배경 없음 (그라데이션)' },
@@ -32,8 +35,10 @@ function fillSelect(select, presets) {
 export function initStudio({ elements, toast, getCatalog, getBody, onPublished, onReset }) {
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
-    titleInput, backgroundSelect, backgroundInput, musicSelect, musicInput,
-    fontSelect, borderSelect, effectSelect, durationInput, typeButtons,
+    titleInput, authorInput, authorSaveBtn,
+    backgroundSelect, backgroundInput, musicSelect, musicInput,
+    fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
+    borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, resetBtn,
   } = elements;
 
@@ -68,31 +73,48 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     return typeof getBody === 'function' ? String(getBody() || '') : '';
   }
 
+  function sizeValue(select) {
+    const value = Number(select.value);
+    return Number.isFinite(value) && value > 0 ? value : '';
+  }
+
   function readForm() {
     const selectedBackground = backgroundInput.value.trim() || backgroundSelect.value;
     const selectedMusic = musicInput.value.trim() || musicSelect.value;
+    const style = {
+      font: fontSelect.value || DEFAULT_STYLE.font,
+      background: selectedBackground,
+      music: selectedMusic,
+      border: borderSelect.value || DEFAULT_STYLE.border,
+      effect: effectSelect.value || DEFAULT_STYLE.effect,
+      duration: Math.min(60, Math.max(4, Number(durationInput.value) || 12)),
+    };
+    const titleSize = sizeValue(titleSizeSelect);
+    const authorSize = sizeValue(authorSizeSelect);
+    const bodySize = sizeValue(bodySizeSelect);
+    if (titleSize) style.titleSize = titleSize;
+    if (authorSize) style.authorSize = authorSize;
+    if (bodySize) style.bodySize = bodySize;
     return {
       title: titleInput.value.trim() || '제목 없는 시',
+      author: authorInput.value.trim(),
       body: currentBody(),
       type: selectedType(),
-      style: {
-        font: fontSelect.value || DEFAULT_STYLE.font,
-        background: selectedBackground,
-        music: selectedMusic,
-        border: borderSelect.value || DEFAULT_STYLE.border,
-        effect: effectSelect.value || DEFAULT_STYLE.effect,
-        duration: Math.min(60, Math.max(4, Number(durationInput.value) || 12)),
-      },
+      style,
     };
   }
 
   function applyForm(form) {
     titleInput.value = form.title || '';
+    authorInput.value = form.author || loadSavedAuthor();
     backgroundSelect.value = BG_PRESETS.some((preset) => preset.value === form.style?.background) ? form.style.background : '';
     backgroundInput.value = BG_PRESETS.some((preset) => preset.value === form.style?.background) ? '' : (form.style?.background || '');
     musicSelect.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? form.style.music : '';
     musicInput.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? '' : (form.style?.music || '');
     fontSelect.value = form.style?.font || DEFAULT_STYLE.font;
+    titleSizeSelect.value = form.style?.titleSize ? String(form.style.titleSize) : '';
+    authorSizeSelect.value = form.style?.authorSize ? String(form.style.authorSize) : '';
+    bodySizeSelect.value = form.style?.bodySize ? String(form.style.bodySize) : '';
     borderSelect.value = form.style?.border || DEFAULT_STYLE.border;
     effectSelect.value = form.style?.effect || DEFAULT_STYLE.effect;
     durationInput.value = form.style?.duration || DEFAULT_STYLE.duration;
@@ -110,7 +132,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       const frame = document.createElement('div');
       frame.className = 'studio-preview__video';
       preview.appendChild(frame);
-      previewPlayer = createPlayer(frame, form, { muted: true });
+      previewPlayer = createPlayer(frame, form, { muted: true, author: form.author });
       previewPlayer.play();
       return;
     }
@@ -120,13 +142,23 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (form.style.background) {
       frame.style.setProperty('--frame-bg', `url("${String(form.style.background).replace(/"/g, '%22')}")`);
     }
+    if (form.style.titleSize) frame.style.setProperty('--frame-title-size', `${form.style.titleSize}px`);
+    if (form.style.authorSize) frame.style.setProperty('--frame-author-size', `${form.style.authorSize}px`);
+    if (form.style.bodySize) frame.style.setProperty('--frame-body-size', `${form.style.bodySize}px`);
     const heading = document.createElement('p');
     heading.className = 'studio-frame__title';
     heading.textContent = form.title;
     const poem = document.createElement('p');
     poem.className = 'studio-frame__text';
     poem.textContent = form.body || '시를 입력해 주세요.';
-    frame.append(heading, poem);
+    frame.append(heading);
+    if (form.author) {
+      const author = document.createElement('p');
+      author.className = 'studio-frame__author';
+      author.textContent = `지은이 · ${form.author}`;
+      frame.appendChild(author);
+    }
+    frame.appendChild(poem);
     preview.appendChild(frame);
   }
 
@@ -175,11 +207,19 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   });
 
   [
-    titleInput, fontSelect, borderSelect, effectSelect, durationInput,
+    titleInput, authorInput, fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
+    borderSelect, effectSelect, durationInput,
     backgroundSelect, backgroundInput, musicSelect, musicInput,
   ].forEach((control) => {
     control.addEventListener('input', schedulePreview);
     control.addEventListener('change', schedulePreview);
+  });
+
+  authorSaveBtn.addEventListener('click', () => {
+    const name = authorInput.value.trim();
+    if (!saveAuthor(name)) { toast('작가 이름을 저장할 수 없습니다.', true); return; }
+    renderPreview();
+    toast(name ? `작가 이름 ‘${name}’을(를) 저장했습니다.` : '기본 작가 이름을 비웠습니다.');
   });
 
   draftBtn.addEventListener('click', () => {
