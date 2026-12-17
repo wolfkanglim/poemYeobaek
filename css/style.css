@@ -289,6 +289,7 @@ code {
   gap: 25px;
   align-items: stretch;
 }
+.editor-grid > * { min-width: 0; }
 .editor, .preview { display: flex; flex-direction: column; }
 .editor[hidden] { display: none; }
 
@@ -350,11 +351,15 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 }
 .preview__body[hidden] { display: none; }
 .preview .compose-preview {
-  flex: 1;
-  min-height: 340px;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   margin-top: 0;
   border-radius: 12px;
 }
+.preview .compose-preview.is-portrait { aspect-ratio: 9 / 16; }
+.preview .compose-preview.is-landscape { aspect-ratio: 16 / 9; }
 .poem-title {
   font-family: var(--serif);
   font-size: 1.3rem; font-weight: 600;
@@ -573,7 +578,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   .hero__actions .btn { flex: 1 1 auto; }
   .desktop-only { display: none; }
   .panel { padding: 18px; }
-  .preview__body, .preview .compose-preview, textarea#poem-input { min-height: 280px; }
+  .preview__body, textarea#poem-input { min-height: 280px; }
   .section__head--row { flex-direction: column; align-items: flex-start; }
   .site-footer__inner { flex-direction: column; align-items: flex-start; }
   .site-footer__inner > p { text-align: left; }
@@ -1188,10 +1193,11 @@ kbd {
     var(--frame-bg, linear-gradient(135deg, #182031, #0d1220));
   background-size: cover; background-position: center;
 }
-.studio-frame__title { font-family: var(--serif); font-size: var(--frame-title-size, 1.3rem); color: var(--gold-soft); }
-.studio-frame__author { font-family: var(--serif); font-size: var(--frame-author-size, 0.82rem); color: rgba(226, 210, 173, 0.62); }
+.studio-frame__title { flex: none; font-family: var(--serif); font-size: var(--frame-title-size, 1.3rem); color: var(--gold-soft); }
+.studio-frame__author { flex: none; font-family: var(--serif); font-size: var(--frame-author-size, 0.82rem); color: rgba(226, 210, 173, 0.62); }
 .studio-frame__text {
-  max-width: 620px; max-height: 180px; overflow: auto;
+  flex: none;
+  max-width: 620px;
   font-size: var(--frame-body-size, 1rem);
   white-space: pre-wrap; word-break: keep-all; line-height: 1.9;
 }

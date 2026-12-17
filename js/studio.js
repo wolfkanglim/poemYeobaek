@@ -108,6 +108,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let suppressThumbClick = false;
   let selectedThumbValue = '';
   let backgroundOrders = loadBackgroundOrders();
+  let renderedPreviewForm = null;
+  let lastPreviewWidth = 0;
 
   fillSelect(backgroundSelect, BG_FOLDER_OPTIONS);
   fillSelect(musicSelect, MUSIC_PRESETS);
@@ -387,14 +389,74 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     syncBackgroundThumbs();
   }
 
+  function previewFontSize(value, fallback) {
+    const size = Number(value);
+    return Number.isFinite(size) && size > 0 ? Math.min(120, Math.max(8, size)) : fallback;
+  }
+
+  /**
+   * 기본 비율(카드 9:16 / 영상 16:9)을 유지하되, 시 본문이 넘칠 때만 세로 길이를 늘립니다.
+   * 영상 높이는 player.js가 제목·지은이·본문을 그리는 위치를 그대로 계산해 겹침을 막습니다.
+   */
+  function sizePreview(form) {
+    if (!preview) return;
+    const rect = preview.getBoundingClientRect();
+    const innerWidth = Math.round(preview.clientWidth || rect.width || 0);
+    if (!innerWidth) return;
+    lastPreviewWidth = innerWidth;
+
+    const isVideo = form.type === 'video';
+    const baseHeight = rect.width * (isVideo ? 9 / 16 : 16 / 9);
+    let requiredHeight = 0;
+
+    if (isVideo) {
+      const style = form.style || {};
+      const titleSize = previewFontSize(style.titleSize, Math.max(15, Math.round(innerWidth * 0.032)));
+      const authorSize = previewFontSize(style.authorSize, Math.max(10, Math.round(innerWidth * 0.019)));
+      const bodySize = previewFontSize(style.bodySize, clampNumber(Math.round(innerWidth * 0.033), 15, 30));
+      const lineHeight = bodySize * 1.85;
+      const lines = String(form.body || '').split(/\r?\n/).filter((line) => line.trim()).length;
+      const bodyHeight = Math.max(1, lines) * lineHeight;
+      const headerBottom = form.author
+        ? titleSize * 1.35 + authorSize / 2
+        : titleSize / 2;
+      const margin = 10;
+      // 제목이 화면 높이의 12%에 붙는 경우까지 포함해 본문 첫 줄과 겹치지 않는 높이입니다.
+      const titleTopLimit = 42;
+      requiredHeight = Math.max(
+        bodyHeight + margin * 2,
+        bodyHeight + (titleTopLimit + headerBottom + margin) * 2,
+        (bodyHeight / 2 + headerBottom + margin) / 0.38,
+      ) + 2; // 미리보기 영역의 상하 테두리
+    } else {
+      const frame = preview.querySelector('.studio-frame');
+      if (frame) {
+        const children = Array.from(frame.children).filter((child) => child.offsetHeight > 0);
+        const contentHeight = children.reduce((sum, child) => sum + child.offsetHeight, 0)
+          + Math.max(0, children.length - 1) * 18;
+        requiredHeight = contentHeight + 68 + 12;
+      }
+    }
+
+    preview.style.minHeight = requiredHeight > baseHeight + 0.5 ? `${Math.ceil(requiredHeight)}px` : '';
+  }
+
+  function clampNumber(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
   function renderPreview() {
     if (!isUnlocked()) return;
     const form = readForm();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
+    renderedPreviewForm = form;
+    preview.classList.toggle('is-portrait', form.type !== 'video');
+    preview.classList.toggle('is-landscape', form.type === 'video');
     publishMeta.textContent = form.type === 'video' ? '영상으로 발행' : '카드로 발행';
 
     if (form.type === 'video') {
+      sizePreview(form);
       const frame = document.createElement('div');
       frame.className = 'studio-preview__video';
       preview.appendChild(frame);
@@ -426,6 +488,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
     frame.appendChild(poem);
     preview.appendChild(frame);
+    sizePreview(form);
   }
 
   function schedulePreview() {
@@ -519,6 +582,23 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     onReset();
     toast('샘플 목록으로 되돌렸습니다.');
   });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(() => {
+      if (!renderedPreviewForm) return;
+      const width = Math.round(preview.clientWidth);
+      if (!width || width === lastPreviewWidth) return;
+      sizePreview(renderedPreviewForm);
+    });
+    observer.observe(preview);
+  }
+
+  // 웹폰트가 늦게 적용되면 줄바꿈 높이가 달라지므로 다시 계산합니다.
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (renderedPreviewForm) sizePreview(renderedPreviewForm);
+    });
+  }
 
   renderBackgroundThumbs();
   applyForm(loadDraft());
