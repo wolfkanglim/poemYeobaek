@@ -557,9 +557,14 @@ export function createPlayer(container, item, options = {}) {
     ctx.fillStyle = 'rgba(226, 210, 173, 0.92)';
     ctx.fillText(title, w / 2, titleY, w - 80);
 
+    const authorSize = resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)));
+    const headerBottom = options.author
+      ? titleY + titleSize * 1.35 + authorSize / 2
+      : titleY + titleSize / 2;
+
     // 썸네일처럼 지은이를 함께 보여줄 때만 제목 아래에 조용히 덧붙입니다.
     if (options.author) {
-      ctx.font = `400 ${resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)))}px ${fontFamily}`;
+      ctx.font = `400 ${authorSize}px ${fontFamily}`;
       ctx.fillStyle = 'rgba(226, 210, 173, 0.62)';
       ctx.fillText(`지은이 · ${options.author}`, w / 2, titleY + titleSize * 1.35, w - 80);
     }
@@ -574,10 +579,31 @@ export function createPlayer(container, item, options = {}) {
       return;
     }
 
-    const fontSize = resolveFontSize(style.bodySize, clamp(Math.round(w * 0.033), 15, 30));
-    const lineHeight = fontSize * 1.85;
+    const requestedFontSize = resolveFontSize(style.bodySize, clamp(Math.round(w * 0.033), 15, 30));
+    const requestedLineHeight = requestedFontSize * 1.85;
+    const margin = 16;
+    const bodyAreaTop = headerBottom + margin;
+    const bodyBottomLimit = h - margin;
+    const availableHeight = Math.max(1, bodyBottomLimit - bodyAreaTop);
+    const naturalHeight = lines.length * requestedLineHeight;
+    const naturalTop = h / 2 - naturalHeight / 2;
+    const needsFit = naturalTop < bodyAreaTop || naturalTop + naturalHeight > bodyBottomLimit;
+
+    let fontSize = requestedFontSize;
+    let lineHeight = requestedLineHeight;
+    let bodyTop = naturalTop;
+
+    // 고정 비율 화면에서 본문이 제목 영역이나 아래쪽으로 넘치면 비율을 깨지 않고 글자 크기를 줄여 맞춥니다.
+    if (needsFit) {
+      const scale = naturalHeight > availableHeight ? availableHeight / naturalHeight : 1;
+      fontSize = Math.max(4, requestedFontSize * scale);
+      lineHeight = requestedLineHeight * scale;
+      const fittedHeight = lines.length * lineHeight;
+      bodyTop = bodyAreaTop + Math.max(0, (availableHeight - fittedHeight) / 2);
+    }
+
     const perLine = duration / lines.length;
-    const startY = h / 2 - (lines.length * lineHeight) / 2 + lineHeight / 2;
+    const startY = bodyTop + lineHeight / 2;
 
     ctx.font = `500 ${fontSize}px ${fontFamily}`;
 

@@ -201,6 +201,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     backgroundOrders[folder.id] = slots.map((image) => (image ? image.value : ''));
     saveBackgroundOrders();
     renderBackgroundThumbs();
+    renderPreview();
   }
 
   function renderBackgroundThumbs() {
@@ -389,60 +390,43 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     syncBackgroundThumbs();
   }
 
-  function previewFontSize(value, fallback) {
-    const size = Number(value);
-    return Number.isFinite(size) && size > 0 ? Math.min(120, Math.max(8, size)) : fallback;
+  /** CSS 변수 안의 상대 경로는 문서가 아니라 CSS 파일 기준으로 풀리므로 절대 URL로 바꿉니다. */
+  function backgroundCssUrl(source) {
+    const value = String(source || '').trim();
+    if (!value) return '';
+    try {
+      const href = new URL(value, document.baseURI).href.replace(/"/g, '%22');
+      return `url("${href}")`;
+    } catch {
+      return `url("${value.replace(/"/g, '%22')}")`;
+    }
   }
 
-  /**
-   * 기본 비율(카드 9:16 / 영상 16:9)을 유지하되, 시 본문이 넘칠 때만 세로 길이를 늘립니다.
-   * 영상 높이는 player.js가 제목·지은이·본문을 그리는 위치를 그대로 계산해 겹침을 막습니다.
-   */
+  /** 카드(포트레이트)는 9:16을 유지하되 본문이 넘칠 때만 세로 길이를 늘립니다. */
   function sizePreview(form) {
     if (!preview) return;
+    if (form.type === 'video') {
+      // 랜드스케이프 영상은 항상 16:9 비율을 유지합니다.
+      preview.style.minHeight = '';
+      return;
+    }
+
     const rect = preview.getBoundingClientRect();
     const innerWidth = Math.round(preview.clientWidth || rect.width || 0);
     if (!innerWidth) return;
     lastPreviewWidth = innerWidth;
 
-    const isVideo = form.type === 'video';
-    const baseHeight = rect.width * (isVideo ? 9 / 16 : 16 / 9);
+    const baseHeight = rect.width * (16 / 9);
     let requiredHeight = 0;
-
-    if (isVideo) {
-      const style = form.style || {};
-      const titleSize = previewFontSize(style.titleSize, Math.max(15, Math.round(innerWidth * 0.032)));
-      const authorSize = previewFontSize(style.authorSize, Math.max(10, Math.round(innerWidth * 0.019)));
-      const bodySize = previewFontSize(style.bodySize, clampNumber(Math.round(innerWidth * 0.033), 15, 30));
-      const lineHeight = bodySize * 1.85;
-      const lines = String(form.body || '').split(/\r?\n/).filter((line) => line.trim()).length;
-      const bodyHeight = Math.max(1, lines) * lineHeight;
-      const headerBottom = form.author
-        ? titleSize * 1.35 + authorSize / 2
-        : titleSize / 2;
-      const margin = 10;
-      // 제목이 화면 높이의 12%에 붙는 경우까지 포함해 본문 첫 줄과 겹치지 않는 높이입니다.
-      const titleTopLimit = 42;
-      requiredHeight = Math.max(
-        bodyHeight + margin * 2,
-        bodyHeight + (titleTopLimit + headerBottom + margin) * 2,
-        (bodyHeight / 2 + headerBottom + margin) / 0.38,
-      ) + 2; // 미리보기 영역의 상하 테두리
-    } else {
-      const frame = preview.querySelector('.studio-frame');
-      if (frame) {
-        const children = Array.from(frame.children).filter((child) => child.offsetHeight > 0);
-        const contentHeight = children.reduce((sum, child) => sum + child.offsetHeight, 0)
-          + Math.max(0, children.length - 1) * 18;
-        requiredHeight = contentHeight + 68 + 12;
-      }
+    const frame = preview.querySelector('.studio-frame');
+    if (frame) {
+      const children = Array.from(frame.children).filter((child) => child.offsetHeight > 0);
+      const contentHeight = children.reduce((sum, child) => sum + child.offsetHeight, 0)
+        + Math.max(0, children.length - 1) * 18;
+      requiredHeight = contentHeight + 68 + 12;
     }
 
     preview.style.minHeight = requiredHeight > baseHeight + 0.5 ? `${Math.ceil(requiredHeight)}px` : '';
-  }
-
-  function clampNumber(value, min, max) {
-    return Math.min(max, Math.max(min, value));
   }
 
   function renderPreview() {
@@ -468,7 +452,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const frame = document.createElement('div');
     frame.className = `studio-frame font-${form.style.font} border-${form.style.border}`;
     if (form.style.background) {
-      frame.style.setProperty('--frame-bg', `url("${String(form.style.background).replace(/"/g, '%22')}")`);
+      frame.style.setProperty('--frame-bg', backgroundCssUrl(form.style.background));
     }
     if (form.style.titleSize) frame.style.setProperty('--frame-title-size', `${form.style.titleSize}px`);
     if (form.style.authorSize) frame.style.setProperty('--frame-author-size', `${form.style.authorSize}px`);
