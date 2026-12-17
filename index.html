@@ -195,7 +195,7 @@
 
         <div class="studio-body" id="studio-body" hidden>
           <div class="editor-grid">
-            <article class="panel editor">
+            <article class="panel editor" hidden>
               <div class="panel__head">
                 <h3><span class="step">1</span> 원고</h3>
                 <span class="panel__meta" id="stats">0줄 · 0자</span>
@@ -226,6 +226,86 @@
               </div>
             </article>
 
+            <article class="panel studio-compose">
+              <div class="panel__head">
+                <h3><span class="step">3</span> 발행 설정</h3>
+                <span class="panel__meta" id="publish-meta">카드로 발행 준비</span>
+              </div>
+
+              <div class="compose-grid">
+                <label class="compose-field">
+                  <span>제목</span>
+                  <input id="compose-title" type="text" maxlength="60" placeholder="시 제목" />
+                </label>
+                <div class="compose-field">
+                  <span>작품 형태</span>
+                  <div class="segmented segmented--sm" id="compose-type" role="group" aria-label="작품 형태 선택">
+                    <button class="segmented__btn" type="button" data-publish-type="card">포트래이트, 카드(Portrait)</button>
+                    <button class="segmented__btn is-active" type="button" data-publish-type="video">랜드스테이프    ||    발 유튜브영상 (Landscape)</button>
+                  </div>
+                </div>
+                <label class="compose-field compose-field--wide">
+                  <span>발행할 시 본문</span>
+                  <textarea id="compose-body" rows="7" spellcheck="false" placeholder="‘시 정리하기’를 누르면 정리본이 자동으로 채워집니다."></textarea>
+                </label>
+                <label class="compose-field">
+                  <span>폰트</span>
+                  <select id="compose-font">
+                    <option value="serif">Noto Serif KR</option>
+                    <option value="sans">Noto Sans KR</option>
+                    <option value="batang">Gowun Batang</option>
+                    <option value="dodum">Gowun Dodum</option>
+                  </select>
+                </label>
+                <label class="compose-field">
+                  <span>보더 스타일</span>
+                  <select id="compose-border">
+                    <option value="none">없음</option>
+                    <option value="thin">가는 선</option>
+                    <option value="gold">금색 이중선</option>
+                    <option value="frame">액자</option>
+                    <option value="ornate">장식 액자</option>
+                  </select>
+                </label>
+                <label class="compose-field">
+                  <span>효과</span>
+                  <select id="compose-effect">
+                    <option value="fade">페이드</option>
+                    <option value="typewriter">타자기</option>
+                    <option value="parallax">패럴랙스</option>
+                    <option value="shimmer">반짝임</option>
+                  </select>
+                </label>
+                <label class="compose-field">
+                  <span>재생 시간(초)</span>
+                  <input id="compose-duration" type="number" min="4" max="60" value="12" />
+                </label>
+                <label class="compose-field">
+                  <span>배경 그림 프리셋</span>
+                  <select id="compose-bg-preset"></select>
+                </label>
+                <label class="compose-field">
+                  <span>배경 그림 URL (직접 입력 시 우선)</span>
+                  <input id="compose-bg-url" type="url" placeholder="https://..." />
+                </label>
+                <label class="compose-field">
+                  <span>배경 음악 프리셋</span>
+                  <select id="compose-music-preset"></select>
+                </label>
+                <label class="compose-field">
+                  <span>음악 URL (직접 입력 시 우선)</span>
+                  <input id="compose-music-url" type="url" placeholder="https://... (선택)" />
+                </label>
+              </div>
+
+              <div class="compose-actions">
+                <button class="btn btn--ghost btn--sm" id="draft-save-btn" type="button">초안 저장</button>
+                <button class="btn btn--primary btn--sm" id="publish-btn" type="button">발행 JSON 다운로드</button>
+                <button class="btn btn--ghost btn--sm" id="reset-publish-btn" type="button">샘플로 되돌리기</button>
+                <button class="btn btn--ghost btn--sm" id="studio-lock-btn" type="button">잠그기</button>
+              </div>
+            </article>
+
             <article class="panel preview">
               <div class="panel__head">
                 <h3><span class="step">2</span> 미리보기</h3>
@@ -238,7 +318,7 @@
                 <button class="segmented__btn" type="button" role="tab" data-tab="ai" aria-selected="false">AI 제안</button>
               </div>
 
-              <div class="preview__body">
+              <div class="preview__body" hidden>
                 <div class="tab-panel is-active" id="tab-formatted" role="tabpanel">
                   <h4 class="poem-title" id="preview-title">제목 없는 시</h4>
                   <div class="poem-text" id="preview-formatted"></div>
@@ -251,6 +331,8 @@
                 </div>
               </div>
 
+              <div class="compose-preview" id="compose-preview" aria-label="발행 미리보기"></div>
+
               <div class="preview__actions">
                 <button class="btn btn--primary btn--sm" id="visualize-btn" type="button">3D로 띄우기</button>
                 <button class="btn btn--ghost btn--sm" id="save-poem-btn" type="button">보관함에 저장</button>
@@ -258,88 +340,6 @@
               </div>
             </article>
           </div>
-
-          <article class="panel studio-compose">
-            <div class="panel__head">
-              <h3><span class="step">3</span> 발행 설정</h3>
-              <span class="panel__meta" id="publish-meta">카드로 발행 준비</span>
-            </div>
-
-            <div class="compose-grid">
-              <label class="compose-field">
-                <span>제목</span>
-                <input id="compose-title" type="text" maxlength="60" placeholder="시 제목" />
-              </label>
-              <div class="compose-field">
-                <span>작품 형태</span>
-                <div class="segmented segmented--sm" id="compose-type" role="group" aria-label="작품 형태 선택">
-                  <button class="segmented__btn" type="button" data-publish-type="card">포트래이트, 카드(Portrait)</button>
-                  <button class="segmented__btn is-active" type="button" data-publish-type="video">랜드스테이프    ||    발 유튜브영상 (Landscape)</button>
-                </div>
-              </div>
-              <label class="compose-field compose-field--wide">
-                <span>발행할 시 본문</span>
-                <textarea id="compose-body" rows="7" spellcheck="false" placeholder="‘시 정리하기’를 누르면 정리본이 자동으로 채워집니다."></textarea>
-              </label>
-              <label class="compose-field">
-                <span>폰트</span>
-                <select id="compose-font">
-                  <option value="serif">Noto Serif KR</option>
-                  <option value="sans">Noto Sans KR</option>
-                  <option value="batang">Gowun Batang</option>
-                  <option value="dodum">Gowun Dodum</option>
-                </select>
-              </label>
-              <label class="compose-field">
-                <span>보더 스타일</span>
-                <select id="compose-border">
-                  <option value="none">없음</option>
-                  <option value="thin">가는 선</option>
-                  <option value="gold">금색 이중선</option>
-                  <option value="frame">액자</option>
-                  <option value="ornate">장식 액자</option>
-                </select>
-              </label>
-              <label class="compose-field">
-                <span>효과</span>
-                <select id="compose-effect">
-                  <option value="fade">페이드</option>
-                  <option value="typewriter">타자기</option>
-                  <option value="parallax">패럴랙스</option>
-                  <option value="shimmer">반짝임</option>
-                </select>
-              </label>
-              <label class="compose-field">
-                <span>재생 시간(초)</span>
-                <input id="compose-duration" type="number" min="4" max="60" value="12" />
-              </label>
-              <label class="compose-field">
-                <span>배경 그림 프리셋</span>
-                <select id="compose-bg-preset"></select>
-              </label>
-              <label class="compose-field">
-                <span>배경 그림 URL (직접 입력 시 우선)</span>
-                <input id="compose-bg-url" type="url" placeholder="https://..." />
-              </label>
-              <label class="compose-field">
-                <span>배경 음악 프리셋</span>
-                <select id="compose-music-preset"></select>
-              </label>
-              <label class="compose-field">
-                <span>음악 URL (직접 입력 시 우선)</span>
-                <input id="compose-music-url" type="url" placeholder="https://... (선택)" />
-              </label>
-            </div>
-
-            <div class="compose-preview" id="compose-preview" aria-label="발행 미리보기"></div>
-
-            <div class="compose-actions">
-              <button class="btn btn--ghost btn--sm" id="draft-save-btn" type="button">초안 저장</button>
-              <button class="btn btn--primary btn--sm" id="publish-btn" type="button">발행 JSON 다운로드</button>
-              <button class="btn btn--ghost btn--sm" id="reset-publish-btn" type="button">샘플로 되돌리기</button>
-              <button class="btn btn--ghost btn--sm" id="studio-lock-btn" type="button">잠그기</button>
-            </div>
-          </article>
 
           <details class="settings" id="ai-settings">
             <summary>

@@ -290,6 +290,7 @@ code {
   align-items: stretch;
 }
 .editor, .preview { display: flex; flex-direction: column; }
+.editor[hidden] { display: none; }
 
 .editor__tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .mode-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
@@ -346,6 +347,13 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.018);
   overflow: auto;
+}
+.preview__body[hidden] { display: none; }
+.preview .compose-preview {
+  flex: 1;
+  min-height: 340px;
+  margin-top: 0;
+  border-radius: 12px;
 }
 .poem-title {
   font-family: var(--serif);
@@ -565,7 +573,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   .hero__actions .btn { flex: 1 1 auto; }
   .desktop-only { display: none; }
   .panel { padding: 18px; }
-  .preview__body, textarea#poem-input { min-height: 280px; }
+  .preview__body, .preview .compose-preview, textarea#poem-input { min-height: 280px; }
   .section__head--row { flex-direction: column; align-items: flex-start; }
   .site-footer__inner { flex-direction: column; align-items: flex-start; }
   .site-footer__inner > p { text-align: left; }
@@ -1101,6 +1109,8 @@ kbd {
   75% { transform: translateX(7px); }
 }
 .studio-compose { margin-top: 20px; }
+.editor-grid .studio-compose { margin-top: 0; }
+.editor-grid .compose-grid { grid-template-columns: 1fr; }
 .compose-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
 .compose-field { display: grid; gap: 6px; }
 .compose-field > span { font-size: 0.78rem; color: var(--muted); }
