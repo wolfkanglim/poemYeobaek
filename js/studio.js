@@ -29,7 +29,7 @@ function makeBackgroundFolder(id, label, dir, files) {
 
 const BG_LIBRARY = [
   makeBackgroundFolder('root', '기본 (images)', '', [
-    'wolf-avatar2.jpeg', 'wolf-avatar3.jpeg', 'wondrous.webp',
+    'firebird-1.png', 'firebird-2.png', 'firebird-3.png', 'firebird-4.png',
   ]),
   makeBackgroundFolder('blue-sky', 'blue-sky', 'blue-sky', [
     'bluesky.jpg', 'bluesky2.jpg', 'bluesky3.jpg', 'bluesky4.jpg',
@@ -54,6 +54,10 @@ const BG_LIBRARY = [
     'undersea_1.png', 'undersea_2.png', 'undersea_3.png',
     'undersea_4.png', 'undersea_5.jpg',
   ]),
+  makeBackgroundFolder('snow-forest', 'snow-forest', 'snow-forest', [
+    'snow-forest-1.jpg', 'snow-forest-2.jpg', 'snow-forest-3.jpg',
+    'snow-forest-4.jpg', 'snow-forest-5.jpg', 'snow-forest-6.jpg', 'snow-forest-7.jpg', 'snow-forest-8.jpg', 'snow-forest-9.jpg', 'snow-forest-10.jpg', 'snow-forest-11.jpg', 
+  ]),  
   makeBackgroundFolder('waterfalls', 'waterfalls', 'waterfalls', [
     'falls1.jpg', 'falls2.jpg', 'falls3.jpg',
     'falls4.jpg', 'falls5.jpg', 'falls6.jpg',
