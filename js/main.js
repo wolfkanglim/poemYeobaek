@@ -725,6 +725,7 @@ function init() {
       backgroundThumbs: $('compose-bg-thumbs'),
       backgroundFileInput: $('compose-bg-file'),
       backgroundUploadBtn: $('compose-bg-upload'),
+      backgroundClearBtn: $('compose-bg-clear'),
       musicSelect: $('compose-music-preset'),
       musicInput: $('compose-music-url'),
       fontSelect: $('compose-font'),

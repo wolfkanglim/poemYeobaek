@@ -85,6 +85,7 @@ const DEFAULT_BG_FOLDER = BG_LIBRARY.find((folder) => folder.id === DEFAULT_BG_F
 const BG_SLOT_COUNT = 12;
 const BG_ORDER_KEY = 'yeobaek.studio.bgslots.v1';
 const CUSTOM_BG_KEY = 'yeobaek.studio.backgrounds.v1';
+const BG_DISMISSED_KEY = 'yeobaek.studio.bgdismissed.v1';
 
 function loadCustomBackgrounds() {
   try {
@@ -117,7 +118,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
     titleInput, authorInput, authorSaveBtn,
-    backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn,
+    backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn, backgroundClearBtn,
     musicSelect, musicInput,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
@@ -130,9 +131,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let draggingSlot = null;
   let suppressThumbClick = false;
   let selectedThumbValue = '';
-  let manualBackgroundValue = '';
   let backgroundOrders = loadBackgroundOrders();
   let customBackgrounds = loadCustomBackgrounds();
+  let dismissedBackgrounds = loadDismissedBackgrounds();
   let pendingBgUpload = null;
   let uploadInProgress = false;
   let renderedPreviewForm = null;
@@ -162,6 +163,36 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     } catch { /* 저장할 수 없으면 현재 화면 항목만 유지합니다. */ }
   }
 
+  function loadDismissedBackgrounds() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(BG_DISMISSED_KEY) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveDismissedBackgrounds() {
+    try {
+      localStorage.setItem(BG_DISMISSED_KEY, JSON.stringify(dismissedBackgrounds));
+    } catch { /* 저장할 수 없으면 현재 화면 상태만 유지합니다. */ }
+  }
+
+  /** 12칸을 넘겨 목록에서 밀려난 기본 배경이 빈칸이 생겨도 다시 채워지지 않도록 기록합니다. */
+  function dismissBackground(folderId, value) {
+    const list = Array.isArray(dismissedBackgrounds[folderId]) ? dismissedBackgrounds[folderId].slice() : [];
+    if (!list.includes(value)) list.push(value);
+    dismissedBackgrounds[folderId] = list;
+    saveDismissedBackgrounds();
+  }
+
+  function restoreBackgrounds(folderId, values) {
+    if (!Array.isArray(dismissedBackgrounds[folderId])) return;
+    dismissedBackgrounds[folderId] = dismissedBackgrounds[folderId].filter((value) => !values.includes(value));
+    if (!dismissedBackgrounds[folderId].length) delete dismissedBackgrounds[folderId];
+    saveDismissedBackgrounds();
+  }
+
   function customBackgroundItem(entry) {
     return {
       value: makeBackgroundValue(entry.id),
@@ -184,6 +215,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const images = folderImages(folder);
     const byValue = new Map(images.map((image) => [image.value, image]));
     const saved = Array.isArray(backgroundOrders[folder.id]) ? backgroundOrders[folder.id] : [];
+    const dismissed = new Set(
+      Array.isArray(dismissedBackgrounds[folder.id]) ? dismissedBackgrounds[folder.id] : [],
+    );
     const slots = [];
     const used = new Set();
 
@@ -198,8 +232,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
 
     // 새로 추가된 폴더 이미지는 빈 슬롯부터 자동으로 채웁니다.
+    // 단, 12칸을 넘겨 밀려난 기본 배경은 빈칸이 생겨도 다시 넣지 않습니다.
     images.forEach((image) => {
-      if (used.has(image.value)) return;
+      if (used.has(image.value) || dismissed.has(image.value)) return;
       const emptyIndex = slots.findIndex((slot) => !slot);
       if (emptyIndex !== -1) {
         slots[emptyIndex] = image;
@@ -228,12 +263,26 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   /* ---- 배경 파일 업로드 (빈 썸네일 · URL 옆 업로드 버튼) ---- */
 
-  function openBackgroundFilePicker(folder, slotIndex, options = {}) {
+  /** 12칸을 넘겨 목록에서 밀려난 업로드 배경의 목록 정보와 저장 파일을 정리합니다. */
+  async function discardCustomBackground(value) {
+    if (!isCustomBackground(value)) return;
+    const entry = customBackgrounds.find((item) => makeBackgroundValue(item.id) === value);
+    if (!entry) return;
+    customBackgrounds = customBackgrounds.filter((item) => item.id !== entry.id);
+    saveCustomBackgrounds();
+    Object.keys(backgroundOrders).forEach((folderId) => {
+      const order = backgroundOrders[folderId];
+      if (!Array.isArray(order)) return;
+      backgroundOrders[folderId] = order.map((item) => (item === value ? '' : item));
+    });
+    saveBackgroundOrders();
+    try { await deleteBackgroundFile(entry.id); } catch { /* 저장소에서 이미 지워졌으면 무시 */ }
+  }
+
+  function openBackgroundFilePicker(folder) {
     if (!backgroundFileInput) return;
     pendingBgUpload = {
       folderId: folder ? folder.id : selectedFolder().id,
-      slotIndex: Number.isInteger(slotIndex) ? slotIndex : null,
-      direct: Boolean(options.direct),
     };
     backgroundFileInput.value = '';
     backgroundFileInput.click();
@@ -244,17 +293,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     uploadInProgress = true;
     const requested = pendingBgUpload || {};
     const folder = BG_LIBRARY.find((item) => item.id === requested.folderId) || selectedFolder();
-    // 업로드 항목을 목록에 넣기 전에 현재 슬롯 배치를 먼저 확보합니다.
+    // 새 업로드 항목은 기존 배경 목록을 한 칸씩 뒤로 밀고 맨 앞에 들어갑니다.
     const slotsBefore = backgroundSlots(folder);
-    let slotIndex = Number.isInteger(requested.slotIndex) ? requested.slotIndex : -1;
-    if (slotIndex < 0 || slotIndex >= BG_SLOT_COUNT || slotsBefore[slotIndex]) {
-      slotIndex = slotsBefore.findIndex((slot) => !slot);
-    }
-    if (slotIndex === -1) {
-      uploadInProgress = false;
-      toast('이 세트에는 빈 썸네일이 없습니다. 다른 세트를 선택하거나 업로드한 배경을 삭제해 주세요.', true);
-      return;
-    }
 
     try {
       const record = await saveBackgroundFile(file);
@@ -265,26 +305,27 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
         kind: record.kind === 'video' ? 'video' : 'image',
         mime: record.mime || file.type || '',
       };
+      const value = makeBackgroundValue(entry.id);
+      const nextSlots = [customBackgroundItem(entry), ...slotsBefore];
+      const overflow = nextSlots.length > BG_SLOT_COUNT ? nextSlots.pop() : null;
       customBackgrounds.push(entry);
       saveCustomBackgrounds();
 
-      const value = makeBackgroundValue(entry.id);
-      const nextSlots = slotsBefore.slice();
-      nextSlots[slotIndex] = customBackgroundItem(entry);
       backgroundOrders[folder.id] = nextSlots.map((slot) => (slot ? slot.value : ''));
       saveBackgroundOrders();
+      if (overflow) {
+        if (overflow.custom) await discardCustomBackground(overflow.value);
+        else dismissBackground(folder.id, overflow.value);
+      }
 
       selectedThumbValue = value;
       backgroundInput.value = '';
-      manualBackgroundValue = requested.direct ? value : '';
       backgroundSelect.value = folder.id;
       renderBackgroundThumbs();
       renderPreview();
       const kindLabel = record.kind === 'video' ? '동영상' : '이미지';
       const objectParticle = record.kind === 'video' ? '을' : '를';
-      toast(requested.direct
-        ? `${kindLabel}${objectParticle} 배경으로 업로드했습니다.`
-        : `${kindLabel}${objectParticle} 배경 프리셋에 추가했습니다.`);
+      toast(`${kindLabel}${objectParticle} 맨 앞에 추가했습니다.`);
     } catch (error) {
       toast(error && error.message ? error.message : '배경 파일을 업로드하지 못했습니다.', true);
     } finally {
@@ -306,7 +347,6 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     });
     saveBackgroundOrders();
 
-    if (manualBackgroundValue === image.value) manualBackgroundValue = '';
     if (selectedThumbValue === image.value) {
       selectedThumbValue = '';
       if (selectedFolder().id === folder.id) {
@@ -320,8 +360,40 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     toast('업로드한 배경을 삭제했습니다.');
   }
 
+  /** 업로드한 모든 배경을 목록과 저장소에서 지우고, 기본 배경 목록으로 되돌립니다. */
+  async function clearCustomBackgrounds() {
+    if (!customBackgrounds.length) {
+      toast('지울 업로드 배경이 없습니다.');
+      return;
+    }
+    const ids = customBackgrounds.map((entry) => entry.id);
+    customBackgrounds = [];
+    saveCustomBackgrounds();
+    dismissedBackgrounds = {};
+    saveDismissedBackgrounds();
+
+    Object.keys(backgroundOrders).forEach((folderId) => {
+      const order = backgroundOrders[folderId];
+      if (!Array.isArray(order)) return;
+      backgroundOrders[folderId] = order.filter((value) => !isCustomBackground(value));
+    });
+    saveBackgroundOrders();
+
+    if (isCustomBackground(selectedThumbValue)) {
+      selectedThumbValue = '';
+      const first = backgroundSlots(selectedFolder()).find(Boolean);
+      selectedThumbValue = first ? first.value : '';
+    }
+    renderBackgroundThumbs();
+    renderPreview();
+    toast('업로드한 배경을 모두 지웠습니다.');
+    await Promise.all(ids.map(async (id) => {
+      try { await deleteBackgroundFile(id); } catch { /* 저장소에서 이미 지워졌으면 무시 */ }
+    }));
+  }
+
   function currentBackground() {
-    return backgroundInput.value.trim() || manualBackgroundValue || selectedThumbValue;
+    return backgroundInput.value.trim() || selectedThumbValue;
   }
 
   function orderedBackgrounds() {
@@ -426,7 +498,6 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
         slot.addEventListener('click', () => {
           if (suppressThumbClick) return;
           selectedThumbValue = image.value;
-          manualBackgroundValue = '';
           backgroundInput.value = '';
           if (moveSlotToFront(folder, index)) renderBackgroundThumbs();
           else syncBackgroundThumbs();
@@ -459,7 +530,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
         slot.appendChild(addIcon);
         slot.addEventListener('click', () => {
           if (suppressThumbClick) return;
-          openBackgroundFilePicker(folder, index);
+          openBackgroundFilePicker(folder);
         });
       }
 
@@ -492,6 +563,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     });
 
     syncBackgroundThumbs();
+    if (backgroundClearBtn) backgroundClearBtn.disabled = !customBackgrounds.length;
   }
 
   function syncLock() {
@@ -524,7 +596,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   }
 
   function readForm() {
-    const manualBackground = backgroundInput.value.trim() || manualBackgroundValue;
+    const manualBackground = backgroundInput.value.trim();
     const sequence = orderedBackgrounds();
     const backgrounds = manualBackground ? [manualBackground] : sequence;
     const selectedBackground = manualBackground || selectedThumbValue || backgrounds[0] || '';
@@ -572,8 +644,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       });
       backgroundOrders[folder.id] = slots;
       saveBackgroundOrders();
+      restoreBackgrounds(folder.id, slots.filter(Boolean));
     }
-    manualBackgroundValue = '';
     if (folder) {
       backgroundInput.value = '';
       selectedThumbValue = background || (backgroundSlots(folder).find(Boolean)?.value ?? '');
@@ -752,7 +824,6 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   backgroundSelect.addEventListener('change', () => {
     backgroundInput.value = '';
-    manualBackgroundValue = '';
     const first = backgroundSlots(selectedFolder()).find(Boolean);
     selectedThumbValue = first ? first.value : '';
     renderBackgroundThumbs();
@@ -761,13 +832,18 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   backgroundInput.addEventListener('input', () => {
     if (!backgroundInput.value.trim()) return;
-    manualBackgroundValue = '';
     syncBackgroundThumbs();
   });
 
   if (backgroundUploadBtn) {
     backgroundUploadBtn.addEventListener('click', () => {
-      openBackgroundFilePicker(selectedFolder(), null, { direct: true });
+      openBackgroundFilePicker(selectedFolder());
+    });
+  }
+
+  if (backgroundClearBtn) {
+    backgroundClearBtn.addEventListener('click', () => {
+      clearCustomBackgrounds();
     });
   }
 
