@@ -339,12 +339,16 @@
                   <span>배경 그림 프리셋</span>
                   <select id="compose-bg-preset"></select>
                 </label>
-                <label class="compose-field">
+                <div class="compose-field">
                   <span>배경 그림 URL (직접 입력 시 우선)</span>
-                  <input id="compose-bg-url" type="url" placeholder="https://..." />
-                </label>
+                  <div class="compose-bg-url-row">
+                    <input id="compose-bg-url" type="url" placeholder="https://..." />
+                    <button class="btn btn--ghost btn--sm" id="compose-bg-upload" type="button">파일 업로드</button>
+                    <input id="compose-bg-file" type="file" accept="image/*,video/*" hidden />
+                  </div>
+                </div>
                 <div class="compose-field compose-field--wide">
-                  <span>선택한 폴더 이미지</span>
+                  <span>선택한 폴더 이미지 (빈 썸네일을 눌러 이미지 · 동영상 추가)</span>
                   <div class="compose-bg-thumbs" id="compose-bg-thumbs" role="group" aria-label="images 폴더 배경 그림"></div>
                 </div>
                 <label class="compose-field">

@@ -4,8 +4,12 @@ import { createPlayer } from './player.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
 import {
   publishCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
-  loadSavedAuthor, saveAuthor, DEFAULT_STYLE,
+  loadSavedAuthor, saveAuthor, DEFAULT_STYLE, DEFAULT_BACKGROUND_URL,
 } from './data.js';
+import {
+  saveBackgroundFile, deleteBackgroundFile, resolveBackgroundThumb,
+  isCustomBackground, makeBackgroundValue,
+} from './media.js';
 
 /** 정적 사이트라 서버 폴더를 직접 읽을 수 없으므로 images 폴더 구성을 그대로 등록합니다. */
 function makeBackgroundFolder(id, label, dir, files) {
@@ -28,7 +32,7 @@ function makeBackgroundFolder(id, label, dir, files) {
 }
 
 const BG_LIBRARY = [
-  makeBackgroundFolder('root', '기본 (images)', '', [
+  makeBackgroundFolder('root', '불새 (firebird)', '', [
     'firebird-1.png', 'firebird-2.png', 'firebird-3.png', 'firebird-4.png',
   ]),
   makeBackgroundFolder('blue-sky', 'blue-sky', 'blue-sky', [
@@ -66,7 +70,7 @@ const BG_LIBRARY = [
     id: 'online',
     label: '온라인 프리셋',
     images: [
-      { value: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1400&q=80', label: '별빛 산야' },
+      { value: DEFAULT_BACKGROUND_URL, label: '별빛 산야' },
       { value: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=1400&q=80', label: '저녁 노을' },
       { value: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1400&q=80', label: '숲' },
       { value: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1400&q=80', label: '호수' },
@@ -76,8 +80,22 @@ const BG_LIBRARY = [
 ];
 
 const BG_FOLDER_OPTIONS = BG_LIBRARY.map(({ id, label }) => ({ value: id, label }));
+const DEFAULT_BG_FOLDER_ID = 'online';
+const DEFAULT_BG_FOLDER = BG_LIBRARY.find((folder) => folder.id === DEFAULT_BG_FOLDER_ID) || BG_LIBRARY[0];
 const BG_SLOT_COUNT = 12;
 const BG_ORDER_KEY = 'yeobaek.studio.bgslots.v1';
+const CUSTOM_BG_KEY = 'yeobaek.studio.backgrounds.v1';
+
+function loadCustomBackgrounds() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CUSTOM_BG_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry) => entry && typeof entry.id === 'string'
+      && typeof entry.folderId === 'string' && entry.id);
+  } catch {
+    return [];
+  }
+}
 
 const MUSIC_PRESETS = [
   { value: '', label: '음악 없음' },
@@ -99,7 +117,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
     titleInput, authorInput, authorSaveBtn,
-    backgroundSelect, backgroundInput, backgroundThumbs, musicSelect, musicInput,
+    backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn,
+    musicSelect, musicInput,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, resetBtn,
@@ -111,7 +130,11 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let draggingSlot = null;
   let suppressThumbClick = false;
   let selectedThumbValue = '';
+  let manualBackgroundValue = '';
   let backgroundOrders = loadBackgroundOrders();
+  let customBackgrounds = loadCustomBackgrounds();
+  let pendingBgUpload = null;
+  let uploadInProgress = false;
   let renderedPreviewForm = null;
   let lastPreviewWidth = 0;
 
@@ -133,8 +156,33 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     } catch { /* 저장할 수 없으면 현재 화면 순서만 유지합니다. */ }
   }
 
+  function saveCustomBackgrounds() {
+    try {
+      localStorage.setItem(CUSTOM_BG_KEY, JSON.stringify(customBackgrounds));
+    } catch { /* 저장할 수 없으면 현재 화면 항목만 유지합니다. */ }
+  }
+
+  function customBackgroundItem(entry) {
+    return {
+      value: makeBackgroundValue(entry.id),
+      thumb: '',
+      label: entry.name || '업로드한 배경',
+      custom: true,
+      kind: entry.kind || 'image',
+    };
+  }
+
+  /** 폴더에 기본으로 들어 있는 이미지와 사용자가 빈 슬롯에 추가한 업로드 배경을 합칩니다. */
+  function folderImages(folder) {
+    const custom = customBackgrounds
+      .filter((entry) => entry.folderId === folder.id)
+      .map(customBackgroundItem);
+    return [...folder.images, ...custom];
+  }
+
   function backgroundSlots(folder) {
-    const byValue = new Map(folder.images.map((image) => [image.value, image]));
+    const images = folderImages(folder);
+    const byValue = new Map(images.map((image) => [image.value, image]));
     const saved = Array.isArray(backgroundOrders[folder.id]) ? backgroundOrders[folder.id] : [];
     const slots = [];
     const used = new Set();
@@ -150,7 +198,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
 
     // 새로 추가된 폴더 이미지는 빈 슬롯부터 자동으로 채웁니다.
-    folder.images.forEach((image) => {
+    images.forEach((image) => {
       if (used.has(image.value)) return;
       const emptyIndex = slots.findIndex((slot) => !slot);
       if (emptyIndex !== -1) {
@@ -163,17 +211,117 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   }
 
   function selectedFolder() {
-    return BG_LIBRARY.find((folder) => folder.id === backgroundSelect.value) || BG_LIBRARY[0];
+    return BG_LIBRARY.find((folder) => folder.id === backgroundSelect.value) || DEFAULT_BG_FOLDER;
   }
 
   function folderForBackground(value) {
     const target = String(value || '').trim();
     if (!target) return null;
-    return BG_LIBRARY.find((folder) => folder.images.some((image) => image.value === target)) || null;
+    const builtIn = BG_LIBRARY.find((folder) => folder.images.some((image) => image.value === target));
+    if (builtIn) return builtIn;
+    if (isCustomBackground(target)) {
+      const entry = customBackgrounds.find((item) => makeBackgroundValue(item.id) === target);
+      if (entry) return BG_LIBRARY.find((folder) => folder.id === entry.folderId) || null;
+    }
+    return null;
+  }
+
+  /* ---- 배경 파일 업로드 (빈 썸네일 · URL 옆 업로드 버튼) ---- */
+
+  function openBackgroundFilePicker(folder, slotIndex, options = {}) {
+    if (!backgroundFileInput) return;
+    pendingBgUpload = {
+      folderId: folder ? folder.id : selectedFolder().id,
+      slotIndex: Number.isInteger(slotIndex) ? slotIndex : null,
+      direct: Boolean(options.direct),
+    };
+    backgroundFileInput.value = '';
+    backgroundFileInput.click();
+  }
+
+  async function handleBackgroundFile(file) {
+    if (!file || uploadInProgress) return;
+    uploadInProgress = true;
+    const requested = pendingBgUpload || {};
+    const folder = BG_LIBRARY.find((item) => item.id === requested.folderId) || selectedFolder();
+    // 업로드 항목을 목록에 넣기 전에 현재 슬롯 배치를 먼저 확보합니다.
+    const slotsBefore = backgroundSlots(folder);
+    let slotIndex = Number.isInteger(requested.slotIndex) ? requested.slotIndex : -1;
+    if (slotIndex < 0 || slotIndex >= BG_SLOT_COUNT || slotsBefore[slotIndex]) {
+      slotIndex = slotsBefore.findIndex((slot) => !slot);
+    }
+    if (slotIndex === -1) {
+      uploadInProgress = false;
+      toast('이 세트에는 빈 썸네일이 없습니다. 다른 세트를 선택하거나 업로드한 배경을 삭제해 주세요.', true);
+      return;
+    }
+
+    try {
+      const record = await saveBackgroundFile(file);
+      const entry = {
+        id: record.id,
+        folderId: folder.id,
+        name: record.name || file.name || '업로드한 배경',
+        kind: record.kind === 'video' ? 'video' : 'image',
+        mime: record.mime || file.type || '',
+      };
+      customBackgrounds.push(entry);
+      saveCustomBackgrounds();
+
+      const value = makeBackgroundValue(entry.id);
+      const nextSlots = slotsBefore.slice();
+      nextSlots[slotIndex] = customBackgroundItem(entry);
+      backgroundOrders[folder.id] = nextSlots.map((slot) => (slot ? slot.value : ''));
+      saveBackgroundOrders();
+
+      selectedThumbValue = value;
+      backgroundInput.value = '';
+      manualBackgroundValue = requested.direct ? value : '';
+      backgroundSelect.value = folder.id;
+      renderBackgroundThumbs();
+      renderPreview();
+      const kindLabel = record.kind === 'video' ? '동영상' : '이미지';
+      const objectParticle = record.kind === 'video' ? '을' : '를';
+      toast(requested.direct
+        ? `${kindLabel}${objectParticle} 배경으로 업로드했습니다.`
+        : `${kindLabel}${objectParticle} 배경 프리셋에 추가했습니다.`);
+    } catch (error) {
+      toast(error && error.message ? error.message : '배경 파일을 업로드하지 못했습니다.', true);
+    } finally {
+      uploadInProgress = false;
+      pendingBgUpload = null;
+    }
+  }
+
+  async function removeCustomBackground(folder, image) {
+    const entry = customBackgrounds.find((item) => makeBackgroundValue(item.id) === image.value);
+    if (!entry) return;
+    customBackgrounds = customBackgrounds.filter((item) => item.id !== entry.id);
+    saveCustomBackgrounds();
+
+    Object.keys(backgroundOrders).forEach((folderId) => {
+      const order = backgroundOrders[folderId];
+      if (!Array.isArray(order)) return;
+      backgroundOrders[folderId] = order.map((value) => (value === image.value ? '' : value));
+    });
+    saveBackgroundOrders();
+
+    if (manualBackgroundValue === image.value) manualBackgroundValue = '';
+    if (selectedThumbValue === image.value) {
+      selectedThumbValue = '';
+      if (selectedFolder().id === folder.id) {
+        const first = backgroundSlots(selectedFolder()).find(Boolean);
+        selectedThumbValue = first ? first.value : '';
+      }
+    }
+    try { await deleteBackgroundFile(entry.id); } catch { /* 저장소에서 이미 지워졌으면 무시 */ }
+    renderBackgroundThumbs();
+    renderPreview();
+    toast('업로드한 배경을 삭제했습니다.');
   }
 
   function currentBackground() {
-    return backgroundInput.value.trim() || selectedThumbValue;
+    return backgroundInput.value.trim() || manualBackgroundValue || selectedThumbValue;
   }
 
   function orderedBackgrounds() {
@@ -208,6 +356,17 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     renderPreview();
   }
 
+  /** 선택한 배경을 맨 앞으로 옮기고, 앞에 있던 배경들은 한 칸씩 뒤로 밀어 순서를 유지합니다. */
+  function moveSlotToFront(folder, from) {
+    const slots = backgroundSlots(folder);
+    if (from <= 0 || from >= slots.length || !slots[from]) return false;
+    const [selected] = slots.splice(from, 1);
+    slots.unshift(selected);
+    backgroundOrders[folder.id] = slots.map((image) => (image ? image.value : ''));
+    saveBackgroundOrders();
+    return true;
+  }
+
   function renderBackgroundThumbs() {
     if (!backgroundThumbs) return;
     const folder = selectedFolder();
@@ -215,30 +374,62 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     backgroundThumbs.replaceChildren();
 
     slots.forEach((image, index) => {
-      const slot = document.createElement(image ? 'button' : 'div');
+      const slot = document.createElement('button');
+      slot.type = 'button';
       slot.className = `compose-bg-thumb${image ? '' : ' compose-bg-thumb--empty'}`;
       slot.dataset.slot = String(index);
 
       if (image) {
-        slot.type = 'button';
         slot.draggable = true;
         slot.dataset.bg = image.value;
-        slot.title = image.label;
-        slot.setAttribute('aria-label', `배경 그림: ${image.label}`);
+        slot.title = image.custom
+          ? `${image.label}${image.kind === 'video' ? ' (동영상)' : ''}`
+          : image.label;
+        slot.setAttribute('aria-label', `배경 그림: ${image.label}${image.kind === 'video' ? ', 동영상' : ''}`);
 
         const thumbnail = document.createElement('img');
-        thumbnail.src = image.thumb;
         thumbnail.alt = '';
         thumbnail.loading = 'lazy';
         thumbnail.decoding = 'async';
         thumbnail.draggable = false;
+        if (image.custom) {
+          resolveBackgroundThumb(image.value).then((url) => {
+            if (url && thumbnail.isConnected) thumbnail.src = url;
+          }).catch(() => { /* 썸네일을 읽지 못하면 빈 배경으로 둡니다. */ });
+        } else {
+          thumbnail.src = image.thumb;
+        }
         slot.appendChild(thumbnail);
+
+        if (image.custom) {
+          const removeBtn = document.createElement('span');
+          removeBtn.className = 'compose-bg-thumb__remove';
+          removeBtn.setAttribute('role', 'button');
+          removeBtn.tabIndex = 0;
+          removeBtn.textContent = '×';
+          removeBtn.title = '업로드한 배경 삭제';
+          removeBtn.setAttribute('aria-label', `${image.label} 삭제`);
+          removeBtn.addEventListener('pointerdown', (event) => event.stopPropagation());
+          removeBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            removeCustomBackground(folder, image);
+          });
+          removeBtn.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            event.stopPropagation();
+            removeCustomBackground(folder, image);
+          });
+          slot.appendChild(removeBtn);
+        }
 
         slot.addEventListener('click', () => {
           if (suppressThumbClick) return;
           selectedThumbValue = image.value;
+          manualBackgroundValue = '';
           backgroundInput.value = '';
-          syncBackgroundThumbs();
+          if (moveSlotToFront(folder, index)) renderBackgroundThumbs();
+          else syncBackgroundThumbs();
           renderPreview();
         });
 
@@ -259,7 +450,17 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
           setTimeout(() => { suppressThumbClick = false; }, 0);
         });
       } else {
-        slot.setAttribute('aria-label', '빈 썸네일');
+        slot.title = '이미지 또는 동영상 추가';
+        slot.setAttribute('aria-label', '빈 썸네일 — 이미지 또는 동영상 추가');
+        const addIcon = document.createElement('span');
+        addIcon.className = 'compose-bg-thumb__add';
+        addIcon.setAttribute('aria-hidden', 'true');
+        addIcon.textContent = '+';
+        slot.appendChild(addIcon);
+        slot.addEventListener('click', () => {
+          if (suppressThumbClick) return;
+          openBackgroundFilePicker(folder, index);
+        });
       }
 
       slot.addEventListener('dragover', (event) => {
@@ -323,7 +524,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   }
 
   function readForm() {
-    const manualBackground = backgroundInput.value.trim();
+    const manualBackground = backgroundInput.value.trim() || manualBackgroundValue;
     const sequence = orderedBackgrounds();
     const backgrounds = manualBackground ? [manualBackground] : sequence;
     const selectedBackground = manualBackground || selectedThumbValue || backgrounds[0] || '';
@@ -364,7 +565,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       const slots = new Array(BG_SLOT_COUNT).fill('');
       let cursor = 0;
       savedBackgrounds.forEach((value) => {
-        if (cursor < BG_SLOT_COUNT && folder.images.some((image) => image.value === value)) {
+        if (cursor < BG_SLOT_COUNT && folderImages(folder).some((image) => image.value === value)) {
           slots[cursor] = value;
           cursor += 1;
         }
@@ -372,14 +573,23 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       backgroundOrders[folder.id] = slots;
       saveBackgroundOrders();
     }
+    manualBackgroundValue = '';
     if (folder) {
       backgroundInput.value = '';
-      selectedThumbValue = background;
-    } else {
+      selectedThumbValue = background || (backgroundSlots(folder).find(Boolean)?.value ?? '');
+      backgroundSelect.value = folder.id;
+    } else if (background) {
+      // 프리셋에 없는 직접 입력 URL은 그대로 유지합니다.
       backgroundInput.value = background;
       selectedThumbValue = '';
+      backgroundSelect.value = DEFAULT_BG_FOLDER_ID;
+    } else {
+      // 배경을 고르지 않은 초기 상태에서는 인터넷 프리셋을 기본값으로 사용합니다.
+      backgroundInput.value = '';
+      const first = backgroundSlots(DEFAULT_BG_FOLDER).find(Boolean);
+      selectedThumbValue = first ? first.value : '';
+      backgroundSelect.value = DEFAULT_BG_FOLDER_ID;
     }
-    backgroundSelect.value = folder ? folder.id : BG_LIBRARY[0].id;
     renderBackgroundThumbs();
     musicSelect.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? form.style.music : '';
     musicInput.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? '' : (form.style?.music || '');
@@ -456,7 +666,14 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const frame = document.createElement('div');
     frame.className = `studio-frame font-${form.style.font} border-${form.style.border}`;
     if (form.style.background) {
-      frame.style.setProperty('--frame-bg', backgroundCssUrl(form.style.background));
+      const background = form.style.background;
+      if (isCustomBackground(background)) {
+        resolveBackgroundThumb(background).then((url) => {
+          if (url && frame.isConnected) frame.style.setProperty('--frame-bg', backgroundCssUrl(url));
+        }).catch(() => { /* 배경을 읽지 못하면 기본 배경을 유지합니다. */ });
+      } else {
+        frame.style.setProperty('--frame-bg', backgroundCssUrl(background));
+      }
     }
     if (form.style.titleSize) frame.style.setProperty('--frame-title-size', `${form.style.titleSize}px`);
     if (form.style.authorSize) frame.style.setProperty('--frame-author-size', `${form.style.authorSize}px`);
@@ -535,11 +752,32 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   backgroundSelect.addEventListener('change', () => {
     backgroundInput.value = '';
+    manualBackgroundValue = '';
     const first = backgroundSlots(selectedFolder()).find(Boolean);
     selectedThumbValue = first ? first.value : '';
     renderBackgroundThumbs();
     renderPreview();
   });
+
+  backgroundInput.addEventListener('input', () => {
+    if (!backgroundInput.value.trim()) return;
+    manualBackgroundValue = '';
+    syncBackgroundThumbs();
+  });
+
+  if (backgroundUploadBtn) {
+    backgroundUploadBtn.addEventListener('click', () => {
+      openBackgroundFilePicker(selectedFolder(), null, { direct: true });
+    });
+  }
+
+  if (backgroundFileInput) {
+    backgroundFileInput.addEventListener('change', () => {
+      const file = backgroundFileInput.files && backgroundFileInput.files[0];
+      if (file) handleBackgroundFile(file);
+      backgroundFileInput.value = '';
+    });
+  }
 
   authorSaveBtn.addEventListener('click', () => {
     const name = authorInput.value.trim();

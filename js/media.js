@@ -1,12 +1,20 @@
 /* 업로드 동영상 저장소 — 원본 파일은 IndexedDB에, 카탈로그에는 가벼운 메타데이터만 저장합니다. */
 
 const DB_NAME = 'yeobaek-media';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'videos';
+const BACKGROUND_STORE = 'backgrounds';
 const URL_CACHE = new Map();
+const BACKGROUND_URL_CACHE = new Map();
 let dbPromise = null;
 
 export const VIDEO_ACCEPT = 'video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,video/*';
+export const BACKGROUND_VALUE_PREFIX = 'bg:';
+const VIDEO_URL_RE = /\.(mp4|m4v|webm|mov|ogv|ogg)(?:$|[?#])/i;
+const IMAGE_MIME_BY_EXTENSION = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml',
+};
 
 const YOUTUBE_TYPES = new Set([
   'video/mp4', 'video/x-m4v', 'video/webm', 'video/quicktime', 'video/ogg',
@@ -35,9 +43,14 @@ function makeMediaId() {
   return `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function makeBackgroundId() {
+  if (globalThis.crypto && typeof crypto.randomUUID === 'function') return `bg-${crypto.randomUUID()}`;
+  return `bg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function openDb() {
   if (!('indexedDB' in window)) {
-    return Promise.reject(new Error('이 브라우저는 로컬 동영상 저장(IndexedDB)을 지원하지 않습니다.'));
+    return Promise.reject(new Error('이 브라우저는 로컬 파일 저장(IndexedDB)을 지원하지 않습니다.'));
   }
   if (dbPromise) return dbPromise;
 
@@ -46,17 +59,18 @@ function openDb() {
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(BACKGROUND_STORE)) db.createObjectStore(BACKGROUND_STORE, { keyPath: 'id' });
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('로컬 동영상 저장소를 열 수 없습니다.'));
+    request.onerror = () => reject(request.error || new Error('로컬 파일 저장소를 열 수 없습니다.'));
   });
   return dbPromise;
 }
 
-function withStore(mode, run) {
+function withStore(storeName, mode, run) {
   return openDb().then((db) => new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE, mode);
-    const store = transaction.objectStore(STORE);
+    const transaction = db.transaction(storeName, mode);
+    const store = transaction.objectStore(storeName);
     let result;
     try {
       result = run(store);
@@ -65,8 +79,8 @@ function withStore(mode, run) {
       return;
     }
     transaction.oncomplete = () => resolve(result);
-    transaction.onerror = () => reject(transaction.error || new Error('동영상 저장소 작업에 실패했습니다.'));
-    transaction.onabort = () => reject(transaction.error || new Error('동영상 저장소 작업이 취소되었습니다.'));
+    transaction.onerror = () => reject(transaction.error || new Error('로컬 파일 저장소 작업에 실패했습니다.'));
+    transaction.onabort = () => reject(transaction.error || new Error('로컬 파일 저장소 작업이 취소되었습니다.'));
   }));
 }
 
@@ -80,7 +94,7 @@ export async function saveVideoFile(file, options = {}) {
     size: Number(file.size) || 0,
     savedAt: new Date().toISOString(),
   };
-  await withStore('readwrite', (store) => store.put(record));
+  await withStore(STORE, 'readwrite', (store) => store.put(record));
   URL_CACHE.delete(id);
   return record;
 }
@@ -112,7 +126,163 @@ export async function deleteVideoFile(id) {
     URL.revokeObjectURL(cached);
     URL_CACHE.delete(id);
   }
-  await withStore('readwrite', (store) => store.delete(id));
+  await withStore(STORE, 'readwrite', (store) => store.delete(id));
+}
+
+/* ---- 배경 그림(업로드 이미지 · 동영상) 저장소 ---- */
+
+export function isCustomBackground(value) {
+  return String(value || '').startsWith(BACKGROUND_VALUE_PREFIX);
+}
+
+export function makeBackgroundValue(id) {
+  return `${BACKGROUND_VALUE_PREFIX}${id}`;
+}
+
+export function getBackgroundRecord(id) {
+  if (!id) return Promise.resolve(null);
+  return openDb().then((db) => new Promise((resolve, reject) => {
+    const transaction = db.transaction(BACKGROUND_STORE, 'readonly');
+    const request = transaction.objectStore(BACKGROUND_STORE).get(id);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('배경 파일을 읽지 못했습니다.'));
+  }));
+}
+
+export async function getBackgroundUrl(id) {
+  if (!id) return null;
+  if (BACKGROUND_URL_CACHE.has(id)) return BACKGROUND_URL_CACHE.get(id);
+  const record = await getBackgroundRecord(id);
+  if (!record || !record.blob) return null;
+  const url = URL.createObjectURL(record.blob);
+  BACKGROUND_URL_CACHE.set(id, url);
+  return url;
+}
+
+export async function deleteBackgroundFile(id) {
+  if (!id) return;
+  const cached = BACKGROUND_URL_CACHE.get(id);
+  if (cached) {
+    URL.revokeObjectURL(cached);
+    BACKGROUND_URL_CACHE.delete(id);
+  }
+  await withStore(BACKGROUND_STORE, 'readwrite', (store) => store.delete(id));
+}
+
+/** 업로드한 배경 값을 재생 가능한 URL과 종류(image/video)로 바꿉니다. */
+export async function resolveBackgroundSource(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  if (isCustomBackground(raw)) {
+    const id = raw.slice(BACKGROUND_VALUE_PREFIX.length);
+    const record = await getBackgroundRecord(id);
+    if (!record || !record.blob) return null;
+    const url = await getBackgroundUrl(id);
+    if (!url) return null;
+    return {
+      url,
+      kind: record.kind === 'video' ? 'video' : 'image',
+      thumbnail: String(record.thumbnail || ''),
+      name: String(record.name || ''),
+    };
+  }
+  return { url: raw, kind: VIDEO_URL_RE.test(raw) ? 'video' : 'image', thumbnail: '', name: '' };
+}
+
+/** 카드·썸네일처럼 CSS 배경/미리보기 이미지에 쓸 수 있는 값을 돌려줍니다. */
+export async function resolveBackgroundThumb(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (isCustomBackground(raw)) {
+    const id = raw.slice(BACKGROUND_VALUE_PREFIX.length);
+    const record = await getBackgroundRecord(id);
+    if (!record) return '';
+    if (record.thumbnail) return record.thumbnail;
+    if (record.kind === 'image') return (await getBackgroundUrl(id)) || '';
+    return '';
+  }
+  return VIDEO_URL_RE.test(raw) ? '' : raw;
+}
+
+function fileExtension(name) {
+  const match = /\.([a-z0-9]+)$/i.exec(String(name || ''));
+  return match ? match[1].toLowerCase() : '';
+}
+
+async function captureImageThumbnail(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = url;
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('이미지 파일을 읽을 수 없습니다.'));
+    });
+    const sourceWidth = image.naturalWidth || image.width || 1;
+    const sourceHeight = image.naturalHeight || image.height || 1;
+    const targetWidth = 480;
+    const targetHeight = 270;
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return '';
+    const scale = Math.max(targetWidth / sourceWidth, targetHeight / sourceHeight);
+    const drawWidth = sourceWidth * scale;
+    const drawHeight = sourceHeight * scale;
+    context.drawImage(image, (targetWidth - drawWidth) / 2, (targetHeight - drawHeight) / 2, drawWidth, drawHeight);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return '';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** 배경 그림용 이미지/동영상 파일을 IndexedDB에 저장하고 썸네일을 만듭니다. */
+export async function saveBackgroundFile(file) {
+  const name = String((file && file.name) || 'background');
+  const extension = fileExtension(name);
+  let mime = String((file && file.type) || '').toLowerCase();
+  let kind = '';
+  if (mime.startsWith('image/')) kind = 'image';
+  else if (mime.startsWith('video/')) kind = 'video';
+  else if (IMAGE_MIME_BY_EXTENSION[extension]) { kind = 'image'; mime = IMAGE_MIME_BY_EXTENSION[extension]; }
+  else if (inferVideoMime(name)) { kind = 'video'; mime = inferVideoMime(name); }
+  if (!kind) throw new Error('이미지 또는 동영상 파일만 업로드할 수 있습니다.');
+
+  const id = makeBackgroundId();
+  let thumbnail = '';
+  let width = 0;
+  let height = 0;
+  let duration = 0;
+  if (kind === 'image') {
+    thumbnail = await captureImageThumbnail(file);
+  } else {
+    const info = await inspectVideo(file, { detectAudio: false });
+    thumbnail = info.thumbnail || '';
+    width = info.width || 0;
+    height = info.height || 0;
+    duration = info.duration || 0;
+  }
+
+  const record = {
+    id,
+    blob: file,
+    name,
+    mime,
+    kind,
+    size: Number(file.size) || 0,
+    width,
+    height,
+    duration,
+    thumbnail,
+    savedAt: new Date().toISOString(),
+  };
+  await withStore(BACKGROUND_STORE, 'readwrite', (store) => store.put(record));
+  BACKGROUND_URL_CACHE.delete(id);
+  return record;
 }
 
 export async function getVideoFile(item) {
@@ -296,7 +466,7 @@ async function captureThumbnail(video) {
 }
 
 /** 브라우저에서 실제로 읽을 수 있는지 확인하고, 길이·해상도·오디오 유무·썸네일을 뽑습니다. */
-export async function inspectVideo(file) {
+export async function inspectVideo(file, options = {}) {
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
   video.preload = 'auto';
@@ -318,9 +488,11 @@ export async function inspectVideo(file) {
       hasAudio: null,
       thumbnail: '',
     };
-    try {
-      result.hasAudio = await detectAudioTrack(video);
-    } catch { /* 오디오 확인에 실패하면 알 수 없음으로 둡니다. */ }
+    if (options.detectAudio !== false) {
+      try {
+        result.hasAudio = await detectAudioTrack(video);
+      } catch { /* 오디오 확인에 실패하면 알 수 없음으로 둡니다. */ }
+    }
     try {
       result.thumbnail = await captureThumbnail(video);
     } catch { /* 썸네일이 없어도 업로드는 계속합니다. */ }

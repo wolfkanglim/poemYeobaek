@@ -639,6 +639,13 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   width: 100%; height: 100%; display: block; background: #0b1019;
 }
 .poem-video { object-fit: cover; cursor: pointer; }
+.poem-bg-video {
+  position: absolute;
+  left: -9999px; top: 0;
+  width: 1px; height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
 .carousel__caption {
   position: absolute;
   left: 0; right: 0; bottom: 0;
@@ -1125,9 +1132,12 @@ kbd {
   border: 1px solid var(--line); border-radius: 9px;
   background: rgba(0, 0, 0, 0.28); resize: vertical;
 }
-.compose-author-row { display: flex; gap: 8px; }
-.compose-author-row input { flex: 1; min-width: 0; }
-.compose-author-row .btn { flex: none; }
+.compose-author-row,
+.compose-bg-url-row { display: flex; gap: 8px; }
+.compose-author-row input,
+.compose-bg-url-row input { flex: 1; min-width: 0; }
+.compose-author-row .btn,
+.compose-bg-url-row .btn { flex: none; }
 .compose-size-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .compose-size { display: grid; gap: 4px; }
 .compose-size > span { font-size: 0.72rem; color: var(--dim); }
@@ -1156,9 +1166,48 @@ kbd {
   pointer-events: none;
 }
 .compose-bg-thumb--empty {
+  display: grid;
+  place-items: center;
   border-style: dashed;
   background: rgba(255, 255, 255, 0.018);
-  cursor: default;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.compose-bg-thumb--empty:hover,
+.compose-bg-thumb--empty:focus-visible {
+  border-color: var(--gold);
+  background: rgba(201, 173, 114, 0.08);
+}
+.compose-bg-thumb__add {
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--dim);
+  pointer-events: none;
+}
+.compose-bg-thumb--empty:hover .compose-bg-thumb__add,
+.compose-bg-thumb--empty:focus-visible .compose-bg-thumb__add { color: var(--gold-soft); }
+.compose-bg-thumb__remove {
+  position: absolute;
+  top: 4px; right: 4px;
+  z-index: 2;
+  width: 20px; height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(7, 10, 17, 0.78);
+  border: 1px solid rgba(226, 210, 173, 0.45);
+  color: var(--gold-soft);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: opacity 0.2s, background 0.2s;
+}
+.compose-bg-thumb__remove:hover,
+.compose-bg-thumb__remove:focus-visible {
+  opacity: 1;
+  background: rgba(120, 30, 30, 0.85);
+  outline: none;
 }
 .compose-bg-thumb:hover img,
 .compose-bg-thumb:focus-visible img { opacity: 1; transform: scale(1.04); }

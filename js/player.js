@@ -1,6 +1,6 @@
 /* 시 영상 플레이어 — 캔버스 2D 시 영상과 업로드한 로컬 동영상을 같은 API로 재생합니다. */
 
-import { getVideoUrl } from './media.js';
+import { getVideoUrl, resolveBackgroundSource } from './media.js';
 
 const FONT_FAMILIES = {
   serif: '"Noto Serif KR", Georgia, serif',
@@ -123,13 +123,75 @@ function createMusic(style, options = {}) {
   };
 }
 
-function drawCover(ctx, image, width, height, offsetX) {
-  const scale = Math.max(width / image.width, height / image.height) * 1.04;
-  const drawWidth = image.width * scale;
-  const drawHeight = image.height * scale;
+function drawCover(ctx, media, width, height, offsetX) {
+  const mediaWidth = media.videoWidth || media.naturalWidth || media.width || 1;
+  const mediaHeight = media.videoHeight || media.naturalHeight || media.height || 1;
+  const scale = Math.max(width / mediaWidth, height / mediaHeight) * 1.04;
+  const drawWidth = mediaWidth * scale;
+  const drawHeight = mediaHeight * scale;
   const x = (width - drawWidth) / 2 + offsetX;
   const y = (height - drawHeight) / 2;
-  ctx.drawImage(image, x, y, drawWidth, drawHeight);
+  ctx.drawImage(media, x, y, drawWidth, drawHeight);
+}
+
+// 연이 바뀔 때 이전 배경이 사라지고 다음 배경이 나타나는 페이드 시간(초)
+const BACKGROUND_FADE_SECONDS = 0.7;
+
+function isBackgroundReady(media) {
+  return Boolean(media && (media.tagName !== 'VIDEO' || media.readyState >= 2));
+}
+
+function drawBackgroundLayer(ctx, media, width, height, opacity, offsetX) {
+  if (!media || opacity <= 0) return;
+  if (media.tagName === 'VIDEO' && media.readyState < 2) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(opacity, 0, 1);
+  drawCover(ctx, media, width, height, offsetX);
+  ctx.restore();
+}
+
+// 영상 속 제목·지은이·본문 뒤에 깔리는 검은색 그라디언트 배경의 가운데 불투명도
+const TEXT_BACKDROP_OPACITY = 0.52;
+
+/**
+ * 글자 뒤에 가장자리로 갈수록 투명해지는 검은색 그라디언트 배경을 그립니다.
+ * 글자 영역은 중간 정도의 불투명도로 채워지고 바깥은 부드럽게 퍼집니다.
+ */
+function drawTextBackdrop(ctx, centerX, centerY, textWidth, textHeight) {
+  const padX = Math.max(12, textHeight * 1.1);
+  const padY = Math.max(6, textHeight * 0.3);
+  const plateau = 0.56;
+  const radiusX = Math.max(1, (textWidth / 2 + padX) / plateau);
+  const radiusY = Math.max(1, (textHeight / 2 + padY) / plateau);
+
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  ctx.scale(radiusX, radiusY);
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gradient.addColorStop(0, `rgba(0, 0, 0, ${TEXT_BACKDROP_OPACITY})`);
+  gradient.addColorStop(plateau, `rgba(0, 0, 0, ${TEXT_BACKDROP_OPACITY * 0.94})`);
+  gradient.addColorStop(0.78, `rgba(0, 0, 0, ${TEXT_BACKDROP_OPACITY * 0.42})`);
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 글자에 드리우는 그림자. */
+function applyTextShadow(ctx, fontSize) {
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+  ctx.shadowBlur = Math.max(6, fontSize * 0.45);
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = Math.max(1, fontSize * 0.1);
+}
+
+function clearTextShadow(ctx) {
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
 }
 
 function drawBorder(ctx, kind, width, height) {
@@ -452,15 +514,20 @@ export function createPlayer(container, item, options = {}) {
   const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
   const title = String(item.title || '제목 없는 시');
 
-  // 빈 줄이 하나 지날 때마다 다음 연(stanza)으로 보고 배경 이미지를 순환시킵니다.
+  // 빈 줄(한 줄 이상)을 기준으로 연(stanza)을 나누고, 연이 바뀔 때 다음 배경으로 순환합니다.
   const lines = [];
   const lineStanzas = [];
   let stanza = 0;
+  let pendingStanzaBreak = false;
   String(item.body || '').split(/\r?\n/).forEach((raw) => {
     const text = raw.trim();
     if (!text) {
-      if (lines.length) stanza += 1;
+      if (lines.length) pendingStanzaBreak = true;
       return;
+    }
+    if (pendingStanzaBreak) {
+      stanza += 1;
+      pendingStanzaBreak = false;
     }
     lines.push(text);
     lineStanzas.push(stanza);
@@ -489,23 +556,143 @@ export function createPlayer(container, item, options = {}) {
   const music = createMusic(style);
   let observer = null;
   let resizeHandler = null;
+  let destroyed = false;
 
-  const backgroundImages = new Array(backgroundSources.length).fill(null);
-  backgroundSources.forEach((source, index) => {
-    const image = new Image();
-    image.onload = () => { backgroundImages[index] = image; drawFrame(elapsed); };
-    image.onerror = () => { backgroundImages[index] = null; };
-    image.src = source;
-  });
+  const backgroundMedia = new Array(backgroundSources.length).fill(null);
+  const backgroundVideos = new Map();
+  let activeBackgroundIndex = -1;
+  let wrapFadeActive = false;
 
-  function backgroundImageAt(time) {
-    if (!backgroundImages.length) return null;
-    if (!lines.length) return backgroundImages[0];
-    const perLine = duration / lines.length;
-    const lineIndex = clamp(Math.floor(time / perLine), 0, lines.length - 1);
-    const stanzaIndex = lineStanzas[lineIndex] || 0;
-    return backgroundImages[stanzaIndex % backgroundImages.length];
+  function playBackgroundVideo(video) {
+    try {
+      const result = video.play();
+      if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+    } catch { /* 재생할 수 없는 상태는 무시 */ }
   }
+
+  function pauseBackgroundVideos() {
+    backgroundVideos.forEach((video) => {
+      try { video.pause(); } catch { /* noop */ }
+    });
+  }
+
+  /** 현재 시간이 속한 연과 그 연의 첫 줄 위치를 찾습니다. */
+  function stanzaAt(time) {
+    const perLine = duration / lines.length;
+    const clampedTime = clamp(time, 0, Math.max(0, duration - 0.0001));
+    const lineIndex = clamp(Math.floor(clampedTime / perLine), 0, lines.length - 1);
+    const stanzaIndex = lineStanzas[lineIndex] || 0;
+    let startLine = lineIndex;
+    while (startLine > 0 && (lineStanzas[startLine - 1] || 0) === stanzaIndex) startLine -= 1;
+    return { clampedTime, perLine, lineIndex, stanzaIndex, startLine };
+  }
+
+  /**
+   * 현재 그려야 할 배경과 페이드 전환 정보를 돌려줍니다.
+   * 빈 줄로 연이 바뀌면 이전 배경에서 다음 배경으로 크로스페이드하고,
+   * 다음 배경이 없으면 나머지 연산으로 첫 번째 배경으로 돌아갑니다.
+   */
+  function backgroundFrameAt(time) {
+    const count = backgroundSources.length;
+    if (!count) return { index: -1, previousIndex: -1, progress: 1 };
+    if (!lines.length) return { index: 0, previousIndex: -1, progress: 1 };
+
+    const { clampedTime, perLine, stanzaIndex, startLine } = stanzaAt(time);
+    const index = stanzaIndex % count;
+    const fadeDuration = Math.min(BACKGROUND_FADE_SECONDS, perLine * 0.5);
+
+    if (startLine > 0) {
+      const sinceStanzaStart = clampedTime - startLine * perLine;
+      if (sinceStanzaStart < fadeDuration) {
+        const previousIndex = (lineStanzas[startLine - 1] || 0) % count;
+        if (previousIndex !== index) {
+          return {
+            index,
+            previousIndex,
+            progress: clamp(sinceStanzaStart / fadeDuration, 0, 1),
+          };
+        }
+      }
+    } else if (wrapFadeActive && clampedTime < fadeDuration) {
+      const previousIndex = (lineStanzas[lines.length - 1] || 0) % count;
+      if (previousIndex !== index) {
+        return {
+          index,
+          previousIndex,
+          progress: clamp(clampedTime / fadeDuration, 0, 1),
+        };
+      }
+    }
+
+    if (clampedTime >= fadeDuration) wrapFadeActive = false;
+    return { index, previousIndex: -1, progress: 1 };
+  }
+
+  /** 페이드 중에는 이전·다음 배경의 동영상을 함께 재생하고, 끝나면 이전 동영상을 멈춰 처음으로 되돌립니다. */
+  function syncBackgroundVideos(frame, options = {}) {
+    const visible = new Set();
+    if (frame.index >= 0) visible.add(frame.index);
+    if (frame.previousIndex >= 0) visible.add(frame.previousIndex);
+    const currentChanged = frame.index !== activeBackgroundIndex;
+    activeBackgroundIndex = frame.index;
+
+    backgroundVideos.forEach((video, videoIndex) => {
+      if (!visible.has(videoIndex)) {
+        try { video.pause(); } catch { /* noop */ }
+        try {
+          if (video.readyState >= 1 && video.currentTime > 0.01) video.currentTime = 0;
+        } catch { /* noop */ }
+        return;
+      }
+      if (videoIndex === frame.index && currentChanged) {
+        try {
+          if (video.currentTime > 0.01) video.currentTime = 0;
+        } catch { /* 메타데이터 로드 전에는 무시 */ }
+      }
+      if (playing && (options.force || currentChanged)) playBackgroundVideo(video);
+    });
+  }
+
+  // 배경 값은 일반 URL · 업로드한 이미지(bg:...) · 업로드한 동영상(bg:...)을 모두 지원합니다.
+  backgroundSources.forEach((source, index) => {
+    resolveBackgroundSource(source).then((resolved) => {
+      if (!resolved || destroyed) return;
+      if (resolved.kind === 'video') {
+        const video = document.createElement('video');
+        video.className = 'poem-bg-video';
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.preload = 'auto';
+        video.setAttribute('playsinline', '');
+        video.setAttribute('aria-hidden', 'true');
+        video.addEventListener('loadeddata', () => {
+          if (destroyed) return;
+          backgroundMedia[index] = video;
+          // 현재 연의 배경으로 쓰이는 동영상이면 준비되는 즉시 재생합니다.
+          const frame = backgroundFrameAt(elapsed);
+          if (index === frame.index) activeBackgroundIndex = -1;
+          drawFrame(elapsed);
+          if (playing && index === frame.previousIndex) playBackgroundVideo(video);
+        });
+        video.addEventListener('error', () => {
+          if (backgroundMedia[index] === video) backgroundMedia[index] = null;
+        });
+        video.src = resolved.url;
+        container.appendChild(video);
+        backgroundVideos.set(index, video);
+      } else {
+        const image = new Image();
+        image.onload = () => {
+          if (destroyed) return;
+          backgroundMedia[index] = image;
+          drawFrame(elapsed);
+        };
+        image.onerror = () => { backgroundMedia[index] = null; };
+        image.src = resolved.url;
+      }
+    }).catch(() => { /* 배경을 읽지 못하면 기본 그라디언트를 유지합니다. */ });
+  });
 
   function resize() {
     if (!ctx) return;
@@ -527,17 +714,30 @@ export function createPlayer(container, item, options = {}) {
     const h = cssHeight;
     ctx.clearRect(0, 0, w, h);
 
-    const bgImage = backgroundImageAt(time);
-    if (bgImage) {
-      const drift = effect === 'parallax' ? Math.sin(time * 0.35) * 12 : 0;
-      drawCover(ctx, bgImage, w, h, drift);
-    } else {
-      const gradient = ctx.createLinearGradient(0, 0, w, h);
-      gradient.addColorStop(0, '#141c2b');
-      gradient.addColorStop(0.55, '#0d1220');
-      gradient.addColorStop(1, '#1a1710');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, w, h);
+    const bgFrame = backgroundFrameAt(time);
+    syncBackgroundVideos(bgFrame);
+
+    const gradient = ctx.createLinearGradient(0, 0, w, h);
+    gradient.addColorStop(0, '#141c2b');
+    gradient.addColorStop(0.55, '#0d1220');
+    gradient.addColorStop(1, '#1a1710');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    const drift = effect === 'parallax' ? Math.sin(time * 0.35) * 12 : 0;
+    if (bgFrame.previousIndex >= 0) {
+      const fade = clamp(bgFrame.progress, 0, 1);
+      const previousMedia = backgroundMedia[bgFrame.previousIndex];
+      const currentMedia = bgFrame.index >= 0 ? backgroundMedia[bgFrame.index] : null;
+      if (isBackgroundReady(currentMedia)) {
+        // 이전 배경은 유지한 채 다음 배경을 겹쳐 그려 자연스럽게 크로스페이드합니다.
+        drawBackgroundLayer(ctx, previousMedia, w, h, 1, drift);
+        drawBackgroundLayer(ctx, currentMedia, w, h, fade, drift);
+      } else {
+        drawBackgroundLayer(ctx, previousMedia, w, h, 1 - fade, drift);
+      }
+    } else if (bgFrame.index >= 0) {
+      drawBackgroundLayer(ctx, backgroundMedia[bgFrame.index], w, h, 1, drift);
     }
 
     const shade = ctx.createLinearGradient(0, 0, 0, h);
@@ -553,28 +753,44 @@ export function createPlayer(container, item, options = {}) {
     ctx.textBaseline = 'middle';
     const titleSize = resolveFontSize(style.titleSize, Math.max(15, Math.round(w * 0.032)));
     const titleY = Math.max(42, h * 0.12);
+    const headerMaxWidth = w - 80;
     ctx.font = `600 ${titleSize}px ${fontFamily}`;
+    const titleWidth = Math.min(ctx.measureText(title).width, headerMaxWidth);
+    drawTextBackdrop(ctx, w / 2, titleY, titleWidth, titleSize);
+    applyTextShadow(ctx, titleSize);
     ctx.fillStyle = 'rgba(226, 210, 173, 0.92)';
-    ctx.fillText(title, w / 2, titleY, w - 80);
+    ctx.fillText(title, w / 2, titleY, headerMaxWidth);
+    clearTextShadow(ctx);
 
     const authorSize = resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)));
+    const authorY = titleY + titleSize * 1.35;
     const headerBottom = options.author
-      ? titleY + titleSize * 1.35 + authorSize / 2
+      ? authorY + authorSize / 2
       : titleY + titleSize / 2;
 
     // 썸네일처럼 지은이를 함께 보여줄 때만 제목 아래에 조용히 덧붙입니다.
     if (options.author) {
+      const authorLabel = `지은이 · ${options.author}`;
       ctx.font = `400 ${authorSize}px ${fontFamily}`;
+      const authorWidth = Math.min(ctx.measureText(authorLabel).width, headerMaxWidth);
+      drawTextBackdrop(ctx, w / 2, authorY, authorWidth, authorSize);
+      applyTextShadow(ctx, authorSize);
       ctx.fillStyle = 'rgba(226, 210, 173, 0.62)';
-      ctx.fillText(`지은이 · ${options.author}`, w / 2, titleY + titleSize * 1.35, w - 80);
+      ctx.fillText(authorLabel, w / 2, authorY, headerMaxWidth);
+      clearTextShadow(ctx);
     }
 
     if (!lines.length) {
       const emptyMessage = options.emptyMessage === undefined ? '시를 입력해 주세요' : options.emptyMessage;
       if (emptyMessage) {
-        ctx.font = `${Math.max(14, Math.round(w * 0.026))}px ${fontFamily}`;
+        const emptySize = Math.max(14, Math.round(w * 0.026));
+        ctx.font = `${emptySize}px ${fontFamily}`;
+        const emptyWidth = Math.min(ctx.measureText(emptyMessage).width, w - 80);
+        drawTextBackdrop(ctx, w / 2, h / 2, emptyWidth, emptySize);
+        applyTextShadow(ctx, emptySize);
         ctx.fillStyle = 'rgba(236, 230, 218, 0.75)';
         ctx.fillText(emptyMessage, w / 2, h / 2);
+        clearTextShadow(ctx);
       }
       return;
     }
@@ -626,6 +842,14 @@ export function createPlayer(container, item, options = {}) {
 
       if (alpha <= 0 || reveal <= 0) return;
 
+      const visibleText = line.slice(0, reveal);
+      const lineY = startY + index * lineHeight + dy;
+      const lineMaxWidth = w - 100;
+      const lineWidth = Math.min(ctx.measureText(visibleText).width, lineMaxWidth);
+
+      ctx.globalAlpha = alpha;
+      drawTextBackdrop(ctx, w / 2, lineY, lineWidth, fontSize);
+
       if (effect === 'shimmer') {
         const pos = ((time % 4) / 4) * w * 1.8 - w * 0.4;
         const sheen = ctx.createLinearGradient(pos - 140, 0, pos + 140, 0);
@@ -637,8 +861,9 @@ export function createPlayer(container, item, options = {}) {
         ctx.fillStyle = 'rgba(244, 238, 226, 0.96)';
       }
 
-      ctx.globalAlpha = alpha;
-      ctx.fillText(line.slice(0, reveal), w / 2, startY + index * lineHeight + dy, w - 100);
+      applyTextShadow(ctx, fontSize);
+      ctx.fillText(visibleText, w / 2, lineY, lineMaxWidth);
+      clearTextShadow(ctx);
       ctx.globalAlpha = 1;
     });
   }
@@ -653,7 +878,9 @@ export function createPlayer(container, item, options = {}) {
     if (lastTs === null) lastTs = timestamp;
     const delta = Math.min(0.1, (timestamp - lastTs) / 1000);
     lastTs = timestamp;
-    elapsed = (elapsed + delta) % duration;
+    const nextElapsed = elapsed + delta;
+    if (nextElapsed >= duration) wrapFadeActive = true;
+    elapsed = nextElapsed % duration;
     drawFrame(elapsed);
     raf = requestAnimationFrame(tick);
   }
@@ -664,12 +891,14 @@ export function createPlayer(container, item, options = {}) {
     lastTs = null;
     raf = requestAnimationFrame(tick);
     startAudio();
+    syncBackgroundVideos(backgroundFrameAt(elapsed), { force: true });
   }
 
   function pause() {
     playing = false;
     cancelAnimationFrame(raf);
     music.stop();
+    pauseBackgroundVideos();
   }
 
   function setMuted(value) {
@@ -693,6 +922,7 @@ export function createPlayer(container, item, options = {}) {
     play,
     pause,
     seek(time) {
+      wrapFadeActive = false;
       elapsed = clamp(Number(time) || 0, 0, Math.max(0, duration - 0.01));
       drawFrame(elapsed);
     },
@@ -700,9 +930,17 @@ export function createPlayer(container, item, options = {}) {
     get muted() { return muted; },
     get hasAudio() { return music.hasMusic; },
     destroy() {
+      destroyed = true;
       pause();
       if (observer) observer.disconnect();
       if (resizeHandler) window.removeEventListener('resize', resizeHandler);
+      backgroundVideos.forEach((video) => {
+        try { video.pause(); } catch { /* noop */ }
+        video.removeAttribute('src');
+        try { video.load(); } catch { /* noop */ }
+        video.remove();
+      });
+      backgroundVideos.clear();
       canvas.remove();
     },
   };

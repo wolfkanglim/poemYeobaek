@@ -2,7 +2,10 @@
 
 import { createPlayer } from './player.js';
 import { countItemComments } from './data.js';
-import { shareVideo, downloadVideo, videoSummary, shareHint } from './media.js';
+import {
+  shareVideo, downloadVideo, videoSummary, shareHint,
+  isCustomBackground, resolveBackgroundThumb,
+} from './media.js';
 
 function formatDate(value) {
   const date = new Date(value);
@@ -38,7 +41,15 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       card.setAttribute('aria-label', `${item.title} 시 전문 보기`);
       const cardBackground = (item.media && item.media.thumbnail) || item.style.background;
       if (cardBackground) {
-        card.style.setProperty('--card-bg', `url("${String(cardBackground).replace(/"/g, '%22')}")`);
+        if (isCustomBackground(cardBackground)) {
+          resolveBackgroundThumb(cardBackground).then((url) => {
+            if (url && card.isConnected) {
+              card.style.setProperty('--card-bg', `url("${String(url).replace(/"/g, '%22')}")`);
+            }
+          }).catch(() => { /* 배경을 읽지 못하면 기본 배경을 유지합니다. */ });
+        } else {
+          card.style.setProperty('--card-bg', `url("${String(cardBackground).replace(/"/g, '%22')}")`);
+        }
       }
 
       const top = document.createElement('div');

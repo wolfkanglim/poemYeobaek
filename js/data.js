@@ -10,9 +10,12 @@ const DRAFT_KEY = 'yeobaek.studio.draft.v1';
 const DELETED_KEY = 'yeobaek.catalog.deleted.v1';
 const AUTHOR_KEY = 'yeobaek.studio.author.v1';
 
+/** 기본 배경 그림 — 온라인 프리셋의 첫 번째 이미지 */
+export const DEFAULT_BACKGROUND_URL = 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1400&q=80';
+
 export const DEFAULT_STYLE = {
   font: 'serif',
-  background: '',
+  background: DEFAULT_BACKGROUND_URL,
   music: '',
   border: 'thin',
   effect: 'fade',

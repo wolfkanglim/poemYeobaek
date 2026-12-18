@@ -723,6 +723,8 @@ function init() {
       backgroundSelect: $('compose-bg-preset'),
       backgroundInput: $('compose-bg-url'),
       backgroundThumbs: $('compose-bg-thumbs'),
+      backgroundFileInput: $('compose-bg-file'),
+      backgroundUploadBtn: $('compose-bg-upload'),
       musicSelect: $('compose-music-preset'),
       musicInput: $('compose-music-url'),
       fontSelect: $('compose-font'),
