@@ -115,11 +115,16 @@ function renderPreview() {
   dom.previewMeta.textContent = `${formatted.stanzas}연 · ${formatted.lines}줄 · ${formatted.chars}자`;
 }
 
+function currentPoemBody() {
+  return state.formatted?.body.length ? state.formatted.body.join('\n') : state.raw.trim();
+}
+
 function refresh() {
   state.formatted = formatPoem(state.raw);
   renderPreview();
   updateStats();
   studio?.suggestTitle(state.formatted?.title);
+  studio?.syncBody(currentPoemBody());
   clearTimeout(visualizeTimer);
   visualizeTimer = setTimeout(visualize, 350);
 }
@@ -183,6 +188,7 @@ function formatCurrent() {
   renderPreview();
   updateStats();
   studio?.suggestTitle(state.formatted?.title);
+  studio?.syncBody(currentPoemBody());
   studio?.renderPreview();
   clearTimeout(visualizeTimer);
   visualize();
@@ -719,7 +725,9 @@ function init() {
       lockBtn: $('studio-lock-btn'),
       titleInput: $('compose-title'),
       authorInput: $('compose-author'),
+      bodyInput: $('compose-body'),
       authorSaveBtn: $('save-author-btn'),
+      newWriteBtn: $('new-write-btn'),
       backgroundSelect: $('compose-bg-preset'),
       backgroundInput: $('compose-bg-url'),
       backgroundThumbs: $('compose-bg-thumbs'),
@@ -728,6 +736,9 @@ function init() {
       backgroundClearBtn: $('compose-bg-clear'),
       musicSelect: $('compose-music-preset'),
       musicInput: $('compose-music-url'),
+      musicFileEl: $('compose-music-file'),
+      musicFileInput: $('compose-music-file-input'),
+      musicUploadBtn: $('compose-music-upload'),
       fontSelect: $('compose-font'),
       titleSizeSelect: $('compose-title-size'),
       authorSizeSelect: $('compose-author-size'),
@@ -744,9 +755,10 @@ function init() {
     },
     toast,
     getCatalog: () => state.catalog,
-    getBody: () => state.formatted?.body.length ? state.formatted.body.join('\n') : state.raw.trim(),
+    getBody: currentPoemBody,
     onPublished: applyCatalog,
     onReset: initCatalog,
+    onNewWrite: () => setPoemText(''),
   });
 
   initFx();

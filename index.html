@@ -228,7 +228,10 @@
 
             <article class="panel studio-compose">
               <div class="panel__head">
-                <h3><span class="step">3</span> 발행 설정</h3>
+                <div class="panel__head-main">
+                  <h3><span class="step">3</span> 발행 설정</h3>
+                  <button class="btn btn--primary btn--sm" id="new-write-btn" type="button">새로쓰기</button>
+                </div>
                 <span class="panel__meta" id="publish-meta">카드로 발행 준비</span>
               </div>
 
@@ -254,7 +257,7 @@
                 </div>
                 <label class="compose-field compose-field--wide">
                   <span>발행할 시 본문</span>
-                  <textarea id="compose-body" rows="7" spellcheck="false" placeholder="‘시 정리하기’를 누르면 정리본이 자동으로 채워집니다."></textarea>
+                  <textarea id="compose-body" rows="7" spellcheck="false" placeholder="여기에 시 본문을 입력하면 미리보기와 영상에 실시간으로 반영됩니다."></textarea>
                 </label>
                 <label class="compose-field">
                   <span>폰트</span>
@@ -357,11 +360,16 @@
                 <label class="compose-field">
                   <span>배경 음악 프리셋</span>
                   <select id="compose-music-preset"></select>
+                  <span class="compose-field__hint muted small" id="compose-music-file">선택한 파일: 배경음악 없음</span>
                 </label>
-                <label class="compose-field">
+                <div class="compose-field">
                   <span>음악 URL (직접 입력 시 우선)</span>
-                  <input id="compose-music-url" type="url" placeholder="https://... (선택)" />
-                </label>
+                  <div class="compose-bg-url-row">
+                    <input id="compose-music-url" type="url" placeholder="https://... (선택)" />
+                    <button class="btn btn--ghost btn--sm" id="compose-music-upload" type="button">파일 업로드</button>
+                    <input id="compose-music-file-input" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden />
+                  </div>
+                </div>
               </div>
 
               <div class="compose-actions">

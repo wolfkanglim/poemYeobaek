@@ -1,15 +1,19 @@
 /* 업로드 동영상 저장소 — 원본 파일은 IndexedDB에, 카탈로그에는 가벼운 메타데이터만 저장합니다. */
 
 const DB_NAME = 'yeobaek-media';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = 'videos';
 const BACKGROUND_STORE = 'backgrounds';
+const AUDIO_STORE = 'audio';
 const URL_CACHE = new Map();
 const BACKGROUND_URL_CACHE = new Map();
+const AUDIO_URL_CACHE = new Map();
 let dbPromise = null;
 
 export const VIDEO_ACCEPT = 'video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,video/*';
 export const BACKGROUND_VALUE_PREFIX = 'bg:';
+export const AUDIO_VALUE_PREFIX = 'audio:';
+const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'opus', 'weba']);
 const VIDEO_URL_RE = /\.(mp4|m4v|webm|mov|ogv|ogg)(?:$|[?#])/i;
 const IMAGE_MIME_BY_EXTENSION = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
@@ -48,6 +52,11 @@ function makeBackgroundId() {
   return `bg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function makeAudioId() {
+  if (globalThis.crypto && typeof crypto.randomUUID === 'function') return `a-${crypto.randomUUID()}`;
+  return `a-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function openDb() {
   if (!('indexedDB' in window)) {
     return Promise.reject(new Error('이 브라우저는 로컬 파일 저장(IndexedDB)을 지원하지 않습니다.'));
@@ -60,6 +69,7 @@ function openDb() {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(BACKGROUND_STORE)) db.createObjectStore(BACKGROUND_STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(AUDIO_STORE)) db.createObjectStore(AUDIO_STORE, { keyPath: 'id' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('로컬 파일 저장소를 열 수 없습니다.'));
@@ -202,6 +212,79 @@ export async function resolveBackgroundThumb(value) {
     return '';
   }
   return VIDEO_URL_RE.test(raw) ? '' : raw;
+}
+
+/* ---- 배경 음악(업로드 오디오) 저장소 ---- */
+
+export function isCustomAudio(value) {
+  return String(value || '').startsWith(AUDIO_VALUE_PREFIX);
+}
+
+export function makeAudioValue(id) {
+  return `${AUDIO_VALUE_PREFIX}${id}`;
+}
+
+export function getAudioRecord(id) {
+  if (!id) return Promise.resolve(null);
+  return openDb().then((db) => new Promise((resolve, reject) => {
+    const transaction = db.transaction(AUDIO_STORE, 'readonly');
+    const request = transaction.objectStore(AUDIO_STORE).get(id);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('음악 파일을 읽지 못했습니다.'));
+  }));
+}
+
+export async function getAudioUrl(id) {
+  if (!id) return null;
+  if (AUDIO_URL_CACHE.has(id)) return AUDIO_URL_CACHE.get(id);
+  const record = await getAudioRecord(id);
+  if (!record || !record.blob) return null;
+  const url = URL.createObjectURL(record.blob);
+  AUDIO_URL_CACHE.set(id, url);
+  return url;
+}
+
+export async function deleteAudioFile(id) {
+  if (!id) return;
+  const cached = AUDIO_URL_CACHE.get(id);
+  if (cached) {
+    URL.revokeObjectURL(cached);
+    AUDIO_URL_CACHE.delete(id);
+  }
+  await withStore(AUDIO_STORE, 'readwrite', (store) => store.delete(id));
+}
+
+/** 사용자가 기기에서 고른 음악 파일을 IndexedDB에 저장합니다. */
+export async function saveAudioFile(file) {
+  const name = String((file && file.name) || 'music');
+  const extension = fileExtension(name);
+  const mime = String((file && file.type) || '').toLowerCase();
+  if (!mime.startsWith('audio/') && !AUDIO_EXTENSIONS.has(extension)) {
+    throw new Error('음악 파일(mp3, wav, m4a 등)만 업로드할 수 있습니다.');
+  }
+
+  const id = makeAudioId();
+  const record = {
+    id,
+    blob: file,
+    name,
+    mime: mime || `audio/${extension || 'mpeg'}`,
+    size: Number(file.size) || 0,
+    savedAt: new Date().toISOString(),
+  };
+  await withStore(AUDIO_STORE, 'readwrite', (store) => store.put(record));
+  AUDIO_URL_CACHE.delete(id);
+  return record;
+}
+
+/** `audio:` 값이면 저장된 파일의 재생 URL로, 일반 URL이면 그대로 돌려줍니다. */
+export async function resolveAudioSource(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (isCustomAudio(raw)) {
+    return (await getAudioUrl(raw.slice(AUDIO_VALUE_PREFIX.length))) || '';
+  }
+  return raw;
 }
 
 function fileExtension(name) {

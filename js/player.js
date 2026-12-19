@@ -1,6 +1,6 @@
 /* 시 영상 플레이어 — 캔버스 2D 시 영상과 업로드한 로컬 동영상을 같은 API로 재생합니다. */
 
-import { getVideoUrl, resolveBackgroundSource } from './media.js';
+import { getVideoUrl, resolveBackgroundSource, resolveAudioSource, isCustomAudio } from './media.js';
 
 const FONT_FAMILIES = {
   serif: '"Noto Serif KR", Georgia, serif',
@@ -41,7 +41,7 @@ function normalizeMusic(value) {
   return SILENT_MUSIC.has(music.toLowerCase()) ? '' : music;
 }
 
-function createAmbient(kind) {
+export function createAmbient(kind) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
 
@@ -99,24 +99,48 @@ function createMusic(style, options = {}) {
   const volume = clamp(Number(options.volume) || 0.35, 0.05, 1);
   let ambient = null;
   let audioEl = null;
+  let resolvedUrl = '';
+  let resolving = false;
+  let wantsPlay = false;
+
+  function playAudio() {
+    if (!resolvedUrl) return;
+    if (!audioEl) {
+      audioEl = new Audio(resolvedUrl);
+      audioEl.loop = true;
+      audioEl.volume = volume;
+    }
+    const result = audioEl.play();
+    if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+  }
 
   return {
     hasMusic: Boolean(music),
     start() {
       if (!music) return;
+      wantsPlay = true;
       if (music.startsWith('ambient:')) {
         if (!ambient) ambient = createAmbient(music.slice('ambient:'.length));
         return;
       }
-      if (!audioEl) {
-        audioEl = new Audio(music);
-        audioEl.loop = true;
-        audioEl.volume = volume;
+      if (resolvedUrl) { playAudio(); return; }
+      if (resolving) return;
+      // 기기에 업로드한 음악(audio:...)은 IndexedDB에서 재생 URL을 먼저 읽습니다.
+      if (!isCustomAudio(music)) {
+        resolvedUrl = music;
+        playAudio();
+        return;
       }
-      const result = audioEl.play();
-      if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+      resolving = true;
+      resolveAudioSource(music).then((url) => {
+        resolving = false;
+        if (!url) return;
+        resolvedUrl = url;
+        if (wantsPlay) playAudio();
+      }).catch(() => { resolving = false; });
     },
     stop() {
+      wantsPlay = false;
       if (ambient) { ambient.stop(); ambient = null; }
       if (audioEl) audioEl.pause();
     },
@@ -512,26 +536,32 @@ export function createPlayer(container, item, options = {}) {
   const duration = clamp(Number(style.duration) || 12, 4, 60);
   const effect = style.effect || 'fade';
   const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
-  const title = String(item.title || '제목 없는 시');
+  let title = String(item.title || '제목 없는 시');
+  let author = String(options.author || '');
 
   // 빈 줄(한 줄 이상)을 기준으로 연(stanza)을 나누고, 연이 바뀔 때 다음 배경으로 순환합니다.
-  const lines = [];
-  const lineStanzas = [];
-  let stanza = 0;
-  let pendingStanzaBreak = false;
-  String(item.body || '').split(/\r?\n/).forEach((raw) => {
-    const text = raw.trim();
-    if (!text) {
-      if (lines.length) pendingStanzaBreak = true;
-      return;
-    }
-    if (pendingStanzaBreak) {
-      stanza += 1;
-      pendingStanzaBreak = false;
-    }
-    lines.push(text);
-    lineStanzas.push(stanza);
-  });
+  let lines = [];
+  let lineStanzas = [];
+  function setBodyText(body) {
+    lines = [];
+    lineStanzas = [];
+    let stanza = 0;
+    let pendingStanzaBreak = false;
+    String(body || '').split(/\r?\n/).forEach((raw) => {
+      const text = raw.trim();
+      if (!text) {
+        if (lines.length) pendingStanzaBreak = true;
+        return;
+      }
+      if (pendingStanzaBreak) {
+        stanza += 1;
+        pendingStanzaBreak = false;
+      }
+      lines.push(text);
+      lineStanzas.push(stanza);
+    });
+  }
+  setBodyText(item.body);
 
   const backgroundSources = (Array.isArray(style.backgrounds) ? style.backgrounds : [])
     .map((source) => String(source || '').trim())
@@ -764,13 +794,13 @@ export function createPlayer(container, item, options = {}) {
 
     const authorSize = resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)));
     const authorY = titleY + titleSize * 1.35;
-    const headerBottom = options.author
+    const headerBottom = author
       ? authorY + authorSize / 2
       : titleY + titleSize / 2;
 
     // 썸네일처럼 지은이를 함께 보여줄 때만 제목 아래에 조용히 덧붙입니다.
-    if (options.author) {
-      const authorLabel = `지은이 · ${options.author}`;
+    if (author) {
+      const authorLabel = `지은이 · ${author}`;
       ctx.font = `400 ${authorSize}px ${fontFamily}`;
       const authorWidth = Math.min(ctx.measureText(authorLabel).width, headerMaxWidth);
       drawTextBackdrop(ctx, w / 2, authorY, authorWidth, authorSize);
@@ -908,6 +938,14 @@ export function createPlayer(container, item, options = {}) {
     return muted;
   }
 
+  /** 제목·지은이·본문을 재생을 끊지 않고 즉시 다시 그립니다. */
+  function setContent(next = {}) {
+    if (next.title !== undefined) title = String(next.title || '제목 없는 시');
+    if (next.author !== undefined) author = String(next.author || '');
+    if (next.body !== undefined) setBodyText(next.body);
+    drawFrame(elapsed);
+  }
+
   resize();
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(resize);
@@ -926,6 +964,7 @@ export function createPlayer(container, item, options = {}) {
       elapsed = clamp(Number(time) || 0, 0, Math.max(0, duration - 0.01));
       drawFrame(elapsed);
     },
+    setContent,
     setMuted,
     get muted() { return muted; },
     get hasAudio() { return music.hasMusic; },

@@ -1,6 +1,6 @@
 /* 숨김 스튜디오 — 잠금 해제, 발행 설정, 실시간 미리보기, 로컬 발행 */
 
-import { createPlayer } from './player.js';
+import { createPlayer, createAmbient } from './player.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
 import {
   publishCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
@@ -9,6 +9,7 @@ import {
 import {
   saveBackgroundFile, deleteBackgroundFile, resolveBackgroundThumb,
   isCustomBackground, makeBackgroundValue,
+  saveAudioFile, makeAudioValue, resolveAudioSource, isCustomAudio,
 } from './media.js';
 
 /** 정적 사이트라 서버 폴더를 직접 읽을 수 없으므로 images 폴더 구성을 그대로 등록합니다. */
@@ -98,11 +99,43 @@ function loadCustomBackgrounds() {
   }
 }
 
-const MUSIC_PRESETS = [
-  { value: '', label: '음악 없음' },
+const AUDIO_FILES = [
+  '7daysofsummer.mp3',
+  'ambient-deep.mp3',
+  'Ave Maria - The Soundlings.mp3',
+  'Humoresque - half.cool.mp3',
+  'NeptunePiano6.mp3',
+  'Partita No.3 in E Major 1 Preludio - The Soundlings.mp3',
+  'Piano1.mp3',
+  'Piano2.mp3',
+  'Piano3.mp3',
+  'Preludes, L117 No 8 La fille aux cheveaux de lin - The Soundlings.mp3',
+  'The Swan - The Soundlings.mp3',
+];
+
+function audioLabel(file) {
+  const dot = file.lastIndexOf('.');
+  return dot > 0 ? file.slice(0, dot) : file;
+}
+
+// audios 폴더의 음악 파일을 먼저 보여주고, 기존 합성 음악과 ‘배경음악 없음’을 마지막에 둡니다.
+const MUSIC_FILE_PRESETS = AUDIO_FILES.map((file) => ({ value: `./audios/${file}`, label: audioLabel(file) }));
+const AMBIENT_MUSIC_PRESETS = [
   { value: 'ambient:night', label: '별빛 (브라우저 합성)' },
   { value: 'ambient:wave', label: '물결 (브라우저 합성)' },
 ];
+const NO_MUSIC_PRESET = { value: '', label: '배경음악 없음' };
+const CUSTOM_AUDIO_KEY = 'yeobaek.studio.audiofiles.v1';
+
+function loadCustomAudio() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CUSTOM_AUDIO_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry) => entry && typeof entry.id === 'string' && entry.id);
+  } catch {
+    return [];
+  }
+}
 
 function fillSelect(select, presets) {
   select.replaceChildren();
@@ -114,12 +147,12 @@ function fillSelect(select, presets) {
   });
 }
 
-export function initStudio({ elements, toast, getCatalog, getBody, onPublished, onReset }) {
+export function initStudio({ elements, toast, getCatalog, getBody, onPublished, onReset, onNewWrite }) {
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
-    titleInput, authorInput, authorSaveBtn,
+    titleInput, authorInput, bodyInput, authorSaveBtn, newWriteBtn,
     backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn, backgroundClearBtn,
-    musicSelect, musicInput,
+    musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, resetBtn,
@@ -136,11 +169,96 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let dismissedBackgrounds = loadDismissedBackgrounds();
   let pendingBgUpload = null;
   let uploadInProgress = false;
+  let customAudio = loadCustomAudio();
+  let audioUploadInProgress = false;
   let renderedPreviewForm = null;
   let lastPreviewWidth = 0;
+  let previewMusic = null;
+  let previewAmbient = null;
+  let previewMusicToken = 0;
+
+  /** audios 폴더 파일 → 기기에서 업로드한 음악 → 합성 음악 → 배경음악 없음 순서의 목록. */
+  function musicPresetList() {
+    return [
+      ...MUSIC_FILE_PRESETS,
+      ...customAudio.map((entry) => ({
+        value: makeAudioValue(entry.id),
+        label: entry.name || '업로드한 음악',
+      })),
+      ...AMBIENT_MUSIC_PRESETS,
+      NO_MUSIC_PRESET,
+    ];
+  }
+
+  function rebuildMusicOptions() {
+    fillSelect(musicSelect, musicPresetList());
+  }
+
+  function saveCustomAudio() {
+    try {
+      localStorage.setItem(CUSTOM_AUDIO_KEY, JSON.stringify(customAudio));
+    } catch { /* 저장할 수 없으면 현재 목록만 유지합니다. */ }
+  }
 
   fillSelect(backgroundSelect, BG_FOLDER_OPTIONS);
-  fillSelect(musicSelect, MUSIC_PRESETS);
+  rebuildMusicOptions();
+
+  /** 현재 선택된 배경 음악 파일 이름을 드롭다운 아래에 표시합니다. */
+  function syncMusicLabel() {
+    if (!musicFileEl) return;
+    const custom = musicInput.value.trim();
+    let name = '';
+    if (custom) {
+      const leaf = custom.split(/[\\/]/).pop().split(/[?#]/)[0];
+      try { name = decodeURIComponent(leaf); } catch { name = leaf; }
+    } else {
+      const selected = musicSelect.options[musicSelect.selectedIndex];
+      name = selected && selected.value ? selected.textContent : '';
+    }
+    musicFileEl.textContent = `선택한 파일: ${name || '배경음악 없음'}`;
+  }
+
+  /** 미리보기 화면에서 재생 중인 배경 음악을 멈춥니다. */
+  function haltPreviewMusic() {
+    previewMusicToken += 1;
+    if (previewMusic) {
+      try { previewMusic.pause(); } catch { /* noop */ }
+      previewMusic = null;
+    }
+    if (previewAmbient) {
+      try { previewAmbient.stop(); } catch { /* noop */ }
+      previewAmbient = null;
+    }
+  }
+
+  /** 배경 음악이 선택되면 미리보기 화면에서 즉시 재생합니다. */
+  function playPreviewMusic(value) {
+    const music = String(value || '').trim();
+    haltPreviewMusic();
+    if (!music) return;
+    const token = previewMusicToken;
+
+    if (music.startsWith('ambient:')) {
+      previewAmbient = createAmbient(music.slice('ambient:'.length));
+      return;
+    }
+
+    const start = (url) => {
+      if (!url || token !== previewMusicToken) return;
+      const audio = new Audio(url);
+      audio.loop = true;
+      audio.volume = 0.55;
+      previewMusic = audio;
+      const result = audio.play();
+      if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+    };
+
+    if (isCustomAudio(music)) {
+      resolveAudioSource(music).then(start).catch(() => { /* 저장된 음악을 읽지 못하면 재생하지 않습니다. */ });
+    } else {
+      start(music);
+    }
+  }
 
   function loadBackgroundOrders() {
     try {
@@ -576,7 +694,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       renderPreview();
       return;
     }
-    // 잠그면 숨은 미리보기 영상이 계속 돌지 않도록 정리합니다.
+    // 잠그면 숨은 미리보기 영상과 배경 음악이 계속 돌지 않도록 정리합니다.
+    haltPreviewMusic();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
   }
@@ -619,7 +738,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     return {
       title: titleInput.value.trim() || '제목 없는 시',
       author: authorInput.value.trim(),
-      body: currentBody(),
+      body: bodyInput ? String(bodyInput.value || '') : currentBody(),
       type: selectedType(),
       style,
     };
@@ -628,6 +747,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   function applyForm(form) {
     titleInput.value = form.title || '';
     authorInput.value = form.author || loadSavedAuthor();
+    if (bodyInput) bodyInput.value = String(form.body || '').trim() ? form.body : currentBody();
     const background = form.style?.background || '';
     const savedBackgrounds = Array.isArray(form.style?.backgrounds)
       ? form.style.backgrounds.map(String).filter(Boolean)
@@ -663,8 +783,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       backgroundSelect.value = DEFAULT_BG_FOLDER_ID;
     }
     renderBackgroundThumbs();
-    musicSelect.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? form.style.music : '';
-    musicInput.value = MUSIC_PRESETS.some((preset) => preset.value === form.style?.music) ? '' : (form.style?.music || '');
+    const musicIsPreset = musicPresetList().some((preset) => preset.value === form.style?.music);
+    musicSelect.value = musicIsPreset ? (form.style?.music || '') : '';
+    musicInput.value = musicIsPreset ? '' : (form.style?.music || '');
+    syncMusicLabel();
     fontSelect.value = form.style?.font || DEFAULT_STYLE.font;
     titleSizeSelect.value = form.style?.titleSize ? String(form.style.titleSize) : '';
     authorSizeSelect.value = form.style?.authorSize ? String(form.style.authorSize) : '';
@@ -718,6 +840,18 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   function renderPreview() {
     if (!isUnlocked()) return;
     const form = readForm();
+
+    // 제목·지은이·본문만 바뀐 경우에는 영상 플레이어를 다시 만들지 않고 내용만 갱신합니다.
+    if (
+      previewPlayer && typeof previewPlayer.setContent === 'function'
+      && renderedPreviewForm && renderedPreviewForm.type === 'video' && form.type === 'video'
+      && JSON.stringify(renderedPreviewForm.style) === JSON.stringify(form.style)
+    ) {
+      renderedPreviewForm = form;
+      previewPlayer.setContent({ title: form.title, author: form.author, body: form.body });
+      return;
+    }
+
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
     renderedPreviewForm = form;
@@ -770,8 +904,21 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   function schedulePreview() {
     syncBackgroundThumbs();
+    syncMusicLabel();
     clearTimeout(previewTimer);
     previewTimer = setTimeout(renderPreview, 180);
+  }
+
+  /**
+   * 원고(정리본)가 바뀌면 화면에 보이는 ‘발행할 시 본문’ 칸을 즉시 갱신해
+   * 미리보기와 영상에 실시간으로 반영되게 합니다.
+   */
+  function syncBody(text) {
+    if (!bodyInput) return;
+    const next = String(text || '');
+    if (bodyInput.value === next) return;
+    bodyInput.value = next;
+    schedulePreview();
   }
 
   /**
@@ -814,12 +961,16 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   });
 
   [
-    titleInput, authorInput, fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
+    titleInput, authorInput, bodyInput, fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput,
     backgroundInput, musicSelect, musicInput,
-  ].forEach((control) => {
+  ].filter(Boolean).forEach((control) => {
     control.addEventListener('input', schedulePreview);
     control.addEventListener('change', schedulePreview);
+  });
+  [musicSelect, musicInput].filter(Boolean).forEach((control) => {
+    control.addEventListener('input', syncMusicLabel);
+    control.addEventListener('change', syncMusicLabel);
   });
 
   backgroundSelect.addEventListener('change', () => {
@@ -854,6 +1005,103 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       backgroundFileInput.value = '';
     });
   }
+
+  /** 기기에서 고른 음악 파일을 저장하고 프리셋 목록에 추가한 뒤 바로 선택합니다. */
+  async function handleMusicFile(file) {
+    if (!file || audioUploadInProgress) return;
+    audioUploadInProgress = true;
+    try {
+      const record = await saveAudioFile(file);
+      const entry = {
+        id: record.id,
+        name: record.name || file.name || '업로드한 음악',
+        mime: record.mime || file.type || '',
+        size: record.size || file.size || 0,
+        savedAt: record.savedAt || new Date().toISOString(),
+      };
+      customAudio = [entry, ...customAudio.filter((item) => item.id !== entry.id)];
+      saveCustomAudio();
+      rebuildMusicOptions();
+      musicInput.value = '';
+      musicSelect.value = makeAudioValue(entry.id);
+      syncMusicLabel();
+      renderPreview();
+      playPreviewMusic(makeAudioValue(entry.id));
+      toast(`배경 음악 ‘${entry.name}’을(를) 추가했습니다.`);
+    } catch (error) {
+      toast(error && error.message ? error.message : '음악 파일을 업로드하지 못했습니다.', true);
+    } finally {
+      audioUploadInProgress = false;
+      if (musicFileInput) musicFileInput.value = '';
+    }
+  }
+
+  if (musicUploadBtn) {
+    musicUploadBtn.addEventListener('click', () => {
+      if (!musicFileInput) return;
+      musicFileInput.value = '';
+      musicFileInput.click();
+    });
+  }
+
+  if (musicFileInput) {
+    musicFileInput.addEventListener('change', () => {
+      const file = musicFileInput.files && musicFileInput.files[0];
+      if (file) handleMusicFile(file);
+    });
+  }
+
+  // 프리셋에서 음악을 고르면 직접 입력한 URL보다 우선 적용하고 미리보기에서 즉시 재생합니다.
+  musicSelect.addEventListener('change', () => {
+    musicInput.value = '';
+    syncMusicLabel();
+    playPreviewMusic(musicSelect.value);
+  });
+
+  musicInput.addEventListener('change', () => {
+    playPreviewMusic(musicInput.value.trim() || musicSelect.value);
+  });
+
+  /** 입력한 제목·본문·URL을 모두 비우고 선택 항목들을 기본값으로 되돌립니다. */
+  function resetCompose() {
+    haltPreviewMusic();
+    if (typeof onNewWrite === 'function') onNewWrite();
+
+    titleInput.value = '';
+    authorInput.value = loadSavedAuthor();
+    if (bodyInput) bodyInput.value = '';
+    suggestedTitle = '';
+
+    backgroundInput.value = '';
+    musicInput.value = '';
+    fontSelect.value = DEFAULT_STYLE.font;
+    titleSizeSelect.value = '';
+    authorSizeSelect.value = '';
+    bodySizeSelect.value = '';
+    borderSelect.value = DEFAULT_STYLE.border;
+    effectSelect.value = DEFAULT_STYLE.effect;
+    durationInput.value = DEFAULT_STYLE.duration;
+    musicSelect.value = '';
+    syncMusicLabel();
+    typeButtons.forEach((button) => {
+      button.classList.toggle('is-active', button.dataset.publishType === 'video');
+    });
+
+    backgroundSelect.value = DEFAULT_BG_FOLDER_ID;
+    delete backgroundOrders[DEFAULT_BG_FOLDER_ID];
+    saveBackgroundOrders();
+    restoreBackgrounds(DEFAULT_BG_FOLDER_ID, DEFAULT_BG_FOLDER.images.map((image) => image.value));
+    const first = backgroundSlots(DEFAULT_BG_FOLDER).find(Boolean);
+    selectedThumbValue = first ? first.value : '';
+
+    renderBackgroundThumbs();
+    renderPreview();
+  }
+
+  if (newWriteBtn) newWriteBtn.addEventListener('click', () => {
+    resetCompose();
+    toast('입력한 내용을 지우고 기본 설정으로 되돌렸습니다.');
+  });
 
   authorSaveBtn.addEventListener('click', () => {
     const name = authorInput.value.trim();
@@ -910,6 +1158,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     syncLock,
     schedulePreview,
     suggestTitle,
+    syncBody,
     renderPreview,
   };
 }
