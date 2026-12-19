@@ -906,15 +906,16 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .gallery__nav { display: flex; align-items: center; gap: 8px; }
 .gallery__rail {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
-  padding: 6px 4px 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  padding: 4px 4px 20px;
 }
 .gallery__empty { grid-column: 1 / -1; }
 .poem-card {
   position: relative;
   width: 100%;
-  height: 390px;
+  aspect-ratio: 9 / 16;
+  height: auto;
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
@@ -990,6 +991,15 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .poem-modal__close:hover { color: var(--gold-soft); border-color: var(--line-strong); }
 .poem-modal__layout { display: grid; grid-template-columns: 1fr 1fr; }
 .poem-modal__visual { position: relative; min-height: 500px; background: #0b1019; overflow: hidden; }
+/* 카드(포트레이트) 보기: 영상 3/4 + 시 정보 1/4, 9:16 원 비율 유지(세로 스크롤) */
+.poem-modal:not(.is-video) .poem-modal__layout {
+  grid-template-columns: 3fr 1fr;
+  align-items: start;
+}
+.poem-modal:not(.is-video) .poem-modal__visual {
+  min-height: 0;
+  aspect-ratio: 9 / 16;
+}
 .poem-modal__body { padding: 32px; display: flex; flex-direction: column; gap: 12px; }
 .poem-modal__kicker { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--gold); }
 .poem-modal__body h2 { font-family: var(--serif); font-size: 1.7rem; font-weight: 600; color: var(--gold-soft); }
@@ -1319,11 +1329,13 @@ kbd {
 .studio-frame.border-frame { box-shadow: inset 0 0 0 10px rgba(12, 10, 8, 0.75), inset 0 0 0 11px rgba(226, 210, 173, 0.65); }
 .studio-frame.border-ornate { box-shadow: inset 0 0 0 2px rgba(226, 210, 173, 0.8), inset 0 0 0 9px rgba(226, 210, 173, 0.16); }
 .compose-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.compose-publish-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 /* ---------------- 추가 반응형 ---------------- */
 @media (max-width: 960px) {
   .gallery__rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .poem-modal__layout { grid-template-columns: 1fr; }
+  .poem-modal__layout,
+  .poem-modal:not(.is-video) .poem-modal__layout { grid-template-columns: 1fr; }
   .poem-modal__visual { min-height: 300px; }
   .poem-modal.is-video .poem-modal__layout {
     grid-template-columns: 1fr;
@@ -1345,8 +1357,7 @@ kbd {
   .video-controller__btn { width: 30px; height: 30px; }
   .video-controller__time { display: none; }
   .showcase__foot { flex-direction: column; align-items: flex-start; }
-  .gallery__rail { grid-template-columns: 1fr; }
-  .poem-card { height: 350px; }
+  .gallery__rail { grid-template-columns: 1fr; gap: 16px; }
   .poem-modal { width: 100%; max-height: 92vh; border-radius: 14px; }
   .poem-modal.is-video {
     width: calc(100vw - 12px);

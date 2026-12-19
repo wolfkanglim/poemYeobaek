@@ -209,7 +209,7 @@ export function deleteCatalogItem(id) {
   return true;
 }
 
-/** 카탈로그를 로컬에 반영하고 poems.json 파일로 다운로드합니다. 업로드 영상은 별도 보관합니다. */
+/** 카탈로그를 로컬에 발행(저장)합니다. 업로드 영상은 별도 보관합니다. */
 export function publishCatalog(items) {
   const published = normalizeCatalog(items).filter((item) => !item.media);
   const payload = {
@@ -221,6 +221,17 @@ export function publishCatalog(items) {
   // 다시 발행한 작품은 이전에 삭제 표시가 있어도 보이도록 되살립니다.
   const publishedIds = new Set(published.map((item) => item.id));
   writeDeletedIds(readDeletedIds().filter((id) => !publishedIds.has(id)));
+  return payload;
+}
+
+/** 현재 발행된 카탈로그를 poems.json 파일로 다운로드합니다. */
+export function downloadCatalog(items) {
+  const published = normalizeCatalog(items).filter((item) => !item.media);
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    items: published,
+  };
   downloadText('poems.json', JSON.stringify(payload, null, 2));
   return payload;
 }

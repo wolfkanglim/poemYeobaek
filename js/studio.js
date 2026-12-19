@@ -3,7 +3,7 @@
 import { createPlayer, createAmbient } from './player.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
 import {
-  publishCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
+  publishCatalog, downloadCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
   loadSavedAuthor, saveAuthor, DEFAULT_STYLE, DEFAULT_BACKGROUND_URL,
 } from './data.js';
 import {
@@ -155,7 +155,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
-    preview, publishMeta, draftBtn, publishBtn, resetBtn,
+    preview, publishMeta, draftBtn, publishBtn, downloadBtn, resetBtn,
   } = elements;
 
   let previewPlayer = null;
@@ -1361,10 +1361,22 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const form = readForm();
     if (!form.body.trim()) { toast('발행할 시를 입력해 주세요.', true); return; }
 
+    // 작품 형태 선택(포트레이트/랜드스케이프)을 먼저 확인해 알맞은 섹션에 발행합니다.
+    const isLandscapeVideo = form.type === 'video';
     const item = { ...form, id: makeItemId(), createdAt: new Date().toISOString() };
     const next = [...getCatalog(), item];
     publishCatalog(next);
     onPublished(next);
+
+    const section = document.getElementById(isLandscapeVideo ? 'landscape' : 'gallery');
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast(isLandscapeVideo
+      ? '가로로 흐르는 시 섹션에 영상을 발행했습니다.\n다운로드 버튼으로 poems.json 파일을 내려받을 수 있습니다.'
+      : '시 카드 섹션에 포트레이트를 발행했습니다.\n다운로드 버튼으로 poems.json 파일을 내려받을 수 있습니다.');
+  });
+
+  if (downloadBtn) downloadBtn.addEventListener('click', () => {
+    downloadCatalog(getCatalog());
     toast('poems.json을 다운로드했습니다.\n이 파일을 사이트에 넣으면 방문자에게 공개됩니다.');
   });
 

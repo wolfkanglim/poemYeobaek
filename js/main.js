@@ -13,7 +13,7 @@ import {
 } from './media.js';
 import { createCarousel } from './carousel.js';
 import { createGallery, createViewer } from './gallery.js';
-import { createLandscapeGrid } from './landscape.js';
+import { createLandscapeGrid, isLandscape } from './landscape.js';
 import { createConfirm } from './confirm.js';
 import { initStudio } from './studio.js';
 import { isUnlocked } from './auth.js';
@@ -476,9 +476,11 @@ function renderLibrary() {
 function applyCatalog(items) {
   state.catalog = Array.isArray(items) ? items : [];
   const videos = state.catalog.filter((item) => item.type === 'video');
+  // 포트레이트(card)는 시 카드 섹션, 가로 영상(landscape)은 가로로 흐르는 시 섹션에 배치합니다.
+  const cards = state.catalog.filter((item) => !(item.type === 'video' && isLandscape(item)));
   dom.showcaseCount.textContent = `영상 ${videos.length}편`;
   carousel?.setItems(videos);
-  gallery?.setItems(state.catalog);
+  gallery?.setItems(cards);
   landscape?.setItems(videos);
 
   if (!state.selected || !state.catalog.some((item) => item.id === state.selected.id)) {
@@ -751,6 +753,7 @@ function init() {
       publishMeta: $('publish-meta'),
       draftBtn: $('draft-save-btn'),
       publishBtn: $('publish-btn'),
+      downloadBtn: $('download-json-btn'),
       resetBtn: $('reset-publish-btn'),
     },
     toast,
