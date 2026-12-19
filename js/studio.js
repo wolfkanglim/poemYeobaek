@@ -176,6 +176,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let previewMusic = null;
   let previewAmbient = null;
   let previewMusicToken = 0;
+  let previewMusicValue = '';
+  let previewVolume = 0.55;
+  let previewControllerFrame = 0;
 
   /** audios 폴더 파일 → 기기에서 업로드한 음악 → 합성 음악 → 배경음악 없음 순서의 목록. */
   function musicPresetList() {
@@ -218,9 +221,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     musicFileEl.textContent = `선택한 파일: ${name || '배경음악 없음'}`;
   }
 
-  /** 미리보기 화면에서 재생 중인 배경 음악을 멈춥니다. */
+  /** 미리보기 화면에서 재생 중인 배경 음악을 완전히 멈춥니다. */
   function haltPreviewMusic() {
     previewMusicToken += 1;
+    previewMusicValue = '';
     if (previewMusic) {
       try { previewMusic.pause(); } catch { /* noop */ }
       previewMusic = null;
@@ -231,11 +235,34 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
   }
 
+  /** 배경 음악을 일시정지합니다. (재개 시 현재 선택값으로 다시 재생) */
+  function pausePreviewMusic() {
+    if (previewMusic) {
+      try { previewMusic.pause(); } catch { /* noop */ }
+    }
+    if (previewAmbient) {
+      try { previewAmbient.stop(); } catch { /* noop */ }
+      previewAmbient = null;
+    }
+  }
+
+  /** 일시정지된 배경 음악을 이어서 재생합니다. */
+  function resumePreviewMusic() {
+    if (!previewMusicValue) return;
+    if (previewMusic) {
+      const result = previewMusic.play();
+      if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+      return;
+    }
+    playPreviewMusic(previewMusicValue);
+  }
+
   /** 배경 음악이 선택되면 미리보기 화면에서 즉시 재생합니다. */
   function playPreviewMusic(value) {
     const music = String(value || '').trim();
     haltPreviewMusic();
     if (!music) return;
+    previewMusicValue = music;
     const token = previewMusicToken;
 
     if (music.startsWith('ambient:')) {
@@ -247,7 +274,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       if (!url || token !== previewMusicToken) return;
       const audio = new Audio(url);
       audio.loop = true;
-      audio.volume = 0.55;
+      audio.volume = previewVolume;
       previewMusic = audio;
       const result = audio.play();
       if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
@@ -695,6 +722,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       return;
     }
     // 잠그면 숨은 미리보기 영상과 배경 음악이 계속 돌지 않도록 정리합니다.
+    stopPreviewController();
     haltPreviewMusic();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
@@ -813,14 +841,17 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   /** 카드(포트레이트)는 9:16을 유지하되 본문이 넘칠 때만 세로 길이를 늘립니다. */
   function sizePreview(form) {
     if (!preview) return;
+    const canvas = preview.querySelector('.studio-preview__canvas');
     if (form.type === 'video') {
       // 랜드스케이프 영상은 항상 16:9 비율을 유지합니다.
       preview.style.minHeight = '';
+      if (canvas) canvas.style.minHeight = '';
       return;
     }
 
-    const rect = preview.getBoundingClientRect();
-    const innerWidth = Math.round(preview.clientWidth || rect.width || 0);
+    const box = canvas || preview;
+    const rect = box.getBoundingClientRect();
+    const innerWidth = Math.round(box.clientWidth || rect.width || 0);
     if (!innerWidth) return;
     lastPreviewWidth = innerWidth;
 
@@ -834,7 +865,209 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       requiredHeight = contentHeight + 68 + 12;
     }
 
-    preview.style.minHeight = requiredHeight > baseHeight + 0.5 ? `${Math.ceil(requiredHeight)}px` : '';
+    const nextHeight = requiredHeight > baseHeight + 0.5 ? `${Math.ceil(requiredHeight)}px` : '';
+    preview.style.minHeight = '';
+    box.style.minHeight = nextHeight;
+  }
+
+  function formatPreviewTime(value) {
+    const total = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function stopPreviewController() {
+    if (previewControllerFrame) {
+      cancelAnimationFrame(previewControllerFrame);
+      previewControllerFrame = 0;
+    }
+  }
+
+  /** 미리보기 영상/카드 아래에 재생/일시정지/정지 · 볼륨 · 시간/진행바 · 루프 컨트롤러를 붙입니다. */
+  function mountPreviewController(container) {
+    stopPreviewController();
+    const player = previewPlayer;
+    const hasPlayer = Boolean(player && typeof player.play === 'function');
+
+    const bar = document.createElement('div');
+    bar.className = 'preview-controller';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', '미리보기 영상 컨트롤러');
+
+    const progressRow = document.createElement('div');
+    progressRow.className = 'preview-controller__progress';
+    const timeEl = document.createElement('span');
+    timeEl.className = 'preview-controller__time';
+    timeEl.textContent = '0:00 / 0:00';
+    const seek = document.createElement('input');
+    seek.type = 'range';
+    seek.className = 'preview-controller__seek';
+    seek.min = '0';
+    seek.max = '1000';
+    seek.step = '1';
+    seek.value = '0';
+    seek.setAttribute('aria-label', '재생 위치');
+    if (!hasPlayer) {
+      seek.disabled = true;
+      seek.classList.add('is-disabled');
+    }
+    progressRow.append(timeEl, seek);
+
+    const controls = document.createElement('div');
+    controls.className = 'preview-controller__controls';
+
+    const makeBtn = (label, text, extra = '') => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `preview-controller__btn${extra ? ` ${extra}` : ''}`;
+      button.textContent = text;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      return button;
+    };
+
+    const playBtn = makeBtn('재생', '▶');
+    const pauseBtn = makeBtn('일시정지', '❚❚');
+    const stopBtn = makeBtn('정지', '■');
+    const loopBtn = makeBtn('반복 재생', '↻ 루프 ON', 'preview-controller__loop is-active');
+    loopBtn.setAttribute('aria-pressed', 'true');
+    [playBtn, pauseBtn, stopBtn].forEach((button) => button.setAttribute('aria-pressed', 'false'));
+
+    const volumeWrap = document.createElement('label');
+    volumeWrap.className = 'preview-controller__volume';
+    const volumeIcon = document.createElement('span');
+    volumeIcon.setAttribute('aria-hidden', 'true');
+    volumeIcon.textContent = previewVolume <= 0 ? '🔇' : (previewVolume < 0.5 ? '🔉' : '🔊');
+    const volume = document.createElement('input');
+    volume.type = 'range';
+    volume.min = '0';
+    volume.max = '100';
+    volume.step = '1';
+    volume.value = String(Math.round(previewVolume * 100));
+    volume.setAttribute('aria-label', '볼륨');
+    volumeWrap.append(volumeIcon, volume);
+
+    controls.append(playBtn, pauseBtn, stopBtn, loopBtn, volumeWrap);
+    bar.append(progressRow, controls);
+    container.appendChild(bar);
+
+    const initialLoop = hasPlayer ? Boolean(player.loop) : true;
+    loopBtn.classList.toggle('is-active', initialLoop);
+    loopBtn.setAttribute('aria-pressed', String(initialLoop));
+    loopBtn.textContent = initialLoop ? '↻ 루프 ON' : '↻ 루프 OFF';
+
+    let seeking = false;
+    let mode = hasPlayer
+      ? (player.playing ? 'playing' : 'paused')
+      : ((previewMusic || previewAmbient) ? 'playing' : 'stopped');
+
+    const syncModeButtons = (isPlaying) => {
+      [playBtn, pauseBtn, stopBtn].forEach((button, index) => {
+        const state = index === 0 ? 'playing' : (index === 1 ? 'paused' : 'stopped');
+        const active = mode === state;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      bar.classList.toggle('is-playing', isPlaying);
+      bar.dataset.state = mode;
+    };
+
+    const update = () => {
+      if (!hasPlayer) {
+        // 포트레이트 미리보기는 영상 플레이어가 없으므로 배경 음악만 제어합니다.
+        if (previewMusic && !previewMusic.paused) mode = 'playing';
+        else if (previewMusic && previewMusic.paused && mode === 'playing') mode = 'paused';
+        syncModeButtons(mode === 'playing');
+        return;
+      }
+      if (!player || player.destroyed) return;
+      const duration = player.duration || 0;
+      const current = Math.min(player.currentTime || 0, duration);
+      if (!seeking) {
+        seek.value = duration ? String(Math.round((current / duration) * 1000)) : '0';
+      }
+      const ratio = duration ? Number(seek.value) / 1000 : 0;
+      seek.style.setProperty('--seek-progress', `${(ratio * 100).toFixed(2)}%`);
+      timeEl.textContent = `${formatPreviewTime(current)} / ${formatPreviewTime(duration)}`;
+
+      const isPlaying = Boolean(player.playing);
+      if (isPlaying) mode = 'playing';
+      else if (mode === 'playing') {
+        const atEnd = duration > 0 && current >= duration - 0.02;
+        mode = atEnd ? 'stopped' : 'paused';
+      }
+      syncModeButtons(isPlaying);
+    };
+
+    playBtn.addEventListener('click', () => {
+      mode = 'playing';
+      if (hasPlayer) player.play();
+      resumePreviewMusic();
+      update();
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      mode = 'paused';
+      if (hasPlayer) player.pause();
+      pausePreviewMusic();
+      update();
+    });
+
+    stopBtn.addEventListener('click', () => {
+      mode = 'stopped';
+      if (hasPlayer) {
+        player.pause();
+        player.seek(0);
+      }
+      pausePreviewMusic();
+      if (previewMusic) {
+        try { previewMusic.currentTime = 0; } catch { /* noop */ }
+      }
+      update();
+    });
+
+    loopBtn.addEventListener('click', () => {
+      let next;
+      if (hasPlayer) {
+        next = !player.loop;
+        player.setLoop(next);
+      } else {
+        next = loopBtn.getAttribute('aria-pressed') !== 'true';
+      }
+      if (previewMusic) previewMusic.loop = next;
+      loopBtn.classList.toggle('is-active', next);
+      loopBtn.setAttribute('aria-pressed', String(next));
+      loopBtn.textContent = next ? '↻ 루프 ON' : '↻ 루프 OFF';
+    });
+
+    seek.addEventListener('input', () => {
+      if (!hasPlayer) return;
+      const duration = player.duration || 0;
+      player.seek((Number(seek.value) / 1000) * duration);
+      update();
+    });
+    seek.addEventListener('pointerdown', () => { seeking = true; });
+    ['pointerup', 'pointercancel', 'change'].forEach((type) => {
+      seek.addEventListener(type, () => { seeking = false; });
+    });
+
+    volume.addEventListener('input', () => {
+      previewVolume = Math.min(1, Math.max(0, Number(volume.value) / 100));
+      if (previewMusic) previewMusic.volume = previewVolume;
+      volumeIcon.textContent = previewVolume <= 0 ? '🔇' : (previewVolume < 0.5 ? '🔉' : '🔊');
+    });
+
+    const tickController = () => {
+      if (!bar.isConnected || (hasPlayer && (!player || player.destroyed))) {
+        previewControllerFrame = 0;
+        return;
+      }
+      update();
+      previewControllerFrame = requestAnimationFrame(tickController);
+    };
+    update();
+    previewControllerFrame = requestAnimationFrame(tickController);
   }
 
   function renderPreview() {
@@ -852,6 +1085,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       return;
     }
 
+    stopPreviewController();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
     renderedPreviewForm = form;
@@ -860,15 +1094,21 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     publishMeta.textContent = form.type === 'video' ? '영상으로 발행' : '카드로 발행';
 
     if (form.type === 'video') {
+      const canvas = document.createElement('div');
+      canvas.className = 'studio-preview__canvas';
+      const stage = document.createElement('div');
+      stage.className = 'studio-preview__stage';
+      canvas.appendChild(stage);
+      preview.appendChild(canvas);
       sizePreview(form);
-      const frame = document.createElement('div');
-      frame.className = 'studio-preview__video';
-      preview.appendChild(frame);
-      previewPlayer = createPlayer(frame, form, { muted: true, author: form.author });
+      previewPlayer = createPlayer(stage, form, { muted: true, author: form.author });
       previewPlayer.play();
+      mountPreviewController(preview);
       return;
     }
 
+    const canvas = document.createElement('div');
+    canvas.className = 'studio-preview__canvas';
     const frame = document.createElement('div');
     frame.className = `studio-frame font-${form.style.font} border-${form.style.border}`;
     if (form.style.background) {
@@ -898,8 +1138,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       frame.appendChild(author);
     }
     frame.appendChild(poem);
-    preview.appendChild(frame);
+    canvas.appendChild(frame);
+    preview.appendChild(canvas);
     sizePreview(form);
+    mountPreviewController(preview);
   }
 
   function schedulePreview() {

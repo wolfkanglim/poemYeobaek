@@ -580,6 +580,7 @@ export function createPlayer(container, item, options = {}) {
   let cssHeight = 1;
   let playing = false;
   let muted = options.muted !== false;
+  let loopEnabled = true;
   let elapsed = 0;
   let lastTs = null;
   let raf = 0;
@@ -909,14 +910,29 @@ export function createPlayer(container, item, options = {}) {
     const delta = Math.min(0.1, (timestamp - lastTs) / 1000);
     lastTs = timestamp;
     const nextElapsed = elapsed + delta;
-    if (nextElapsed >= duration) wrapFadeActive = true;
-    elapsed = nextElapsed % duration;
+    if (nextElapsed >= duration) {
+      if (loopEnabled) {
+        wrapFadeActive = true;
+        elapsed = nextElapsed % duration;
+      } else {
+        elapsed = Math.max(0, duration - 0.0001);
+        drawFrame(elapsed);
+        pause();
+        return;
+      }
+    } else {
+      elapsed = nextElapsed;
+    }
     drawFrame(elapsed);
     raf = requestAnimationFrame(tick);
   }
 
   function play() {
     if (playing) return;
+    if (elapsed >= duration - 0.01) {
+      elapsed = 0;
+      wrapFadeActive = false;
+    }
     playing = true;
     lastTs = null;
     raf = requestAnimationFrame(tick);
@@ -966,8 +982,17 @@ export function createPlayer(container, item, options = {}) {
     },
     setContent,
     setMuted,
+    setLoop(value) {
+      loopEnabled = Boolean(value);
+      return loopEnabled;
+    },
     get muted() { return muted; },
     get hasAudio() { return music.hasMusic; },
+    get duration() { return duration; },
+    get currentTime() { return elapsed; },
+    get playing() { return playing; },
+    get loop() { return loopEnabled; },
+    get destroyed() { return destroyed; },
     destroy() {
       destroyed = true;
       pause();
