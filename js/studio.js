@@ -178,7 +178,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let previewMusicToken = 0;
   let previewMusicValue = '';
   let previewVolume = 0.55;
+  let previewLoop = false;
   let previewControllerFrame = 0;
+  let previewEffectFrame = 0;
+  let portraitEffect = null;
 
   /** audios 폴더 파일 → 기기에서 업로드한 음악 → 합성 음악 → 배경음악 없음 순서의 목록. */
   function musicPresetList() {
@@ -273,7 +276,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const start = (url) => {
       if (!url || token !== previewMusicToken) return;
       const audio = new Audio(url);
-      audio.loop = true;
+      audio.loop = previewLoop;
       audio.volume = previewVolume;
       previewMusic = audio;
       const result = audio.play();
@@ -721,8 +724,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       renderPreview();
       return;
     }
-    // 잠그면 숨은 미리보기 영상과 배경 음악이 계속 돌지 않도록 정리합니다.
+    // 잠그면 숨은 미리보기 영상과 배경 음악, 텍스트 효과가 계속 돌지 않도록 정리합니다.
     stopPreviewController();
+    stopPortraitEffect();
     haltPreviewMusic();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
@@ -884,6 +888,125 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
   }
 
+  /** 현재 경과 시간에 맞춰 포트레이트 텍스트 효과를 한 프레임 그립니다. */
+  function drawPortraitEffect(elapsed) {
+    const state = portraitEffect;
+    if (!state) return;
+    const { entries, effect, duration } = state;
+    const perLine = duration / entries.length;
+    entries.forEach(({ line, index }) => {
+      const t = (elapsed - index * perLine) / perLine;
+      if (effect === 'fade') {
+        const alpha = t < 0 ? 0 : (t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.22) : 1);
+        line.style.opacity = alpha.toFixed(3);
+      } else if (effect === 'typewriter') {
+        if (t < 0) {
+          line.style.opacity = '0';
+          line.style.clipPath = 'inset(0 100% 0 0)';
+        } else {
+          const reveal = Math.min(1, Math.max(0, t / 0.72));
+          line.style.opacity = '1';
+          line.style.clipPath = reveal >= 1 ? 'none' : `inset(0 ${((1 - reveal) * 100).toFixed(2)}% 0 0)`;
+        }
+      } else if (effect === 'parallax') {
+        line.style.opacity = '1';
+        line.style.transform = `translateY(${(Math.sin(elapsed * 0.7 + index * 0.55) * 5).toFixed(2)}px)`;
+      } else if (effect === 'shimmer') {
+        line.style.opacity = '1';
+        const pos = ((elapsed % 4) / 4) * 240 - 70;
+        line.style.backgroundPosition = `${pos.toFixed(2)}% 0`;
+      }
+    });
+  }
+
+  function stopPortraitEffect() {
+    if (previewEffectFrame) {
+      cancelAnimationFrame(previewEffectFrame);
+      previewEffectFrame = 0;
+    }
+    portraitEffect = null;
+  }
+
+  function pausePortraitEffect() {
+    if (!portraitEffect) return;
+    portraitEffect.playing = false;
+    if (previewEffectFrame) {
+      cancelAnimationFrame(previewEffectFrame);
+      previewEffectFrame = 0;
+    }
+  }
+
+  function resetPortraitEffect() {
+    if (!portraitEffect) return;
+    portraitEffect.playing = false;
+    if (previewEffectFrame) {
+      cancelAnimationFrame(previewEffectFrame);
+      previewEffectFrame = 0;
+    }
+    portraitEffect.elapsed = 0;
+    drawPortraitEffect(0);
+  }
+
+  /** 플레이 버튼을 눌렀을 때만 포트레이트 텍스트 효과를 처음부터 재생합니다. */
+  function playPortraitEffect() {
+    const state = portraitEffect;
+    if (!state || state.playing) return;
+    if (state.elapsed >= state.duration - 0.01) state.elapsed = 0;
+    state.playing = true;
+    state.lastTs = null;
+    const step = (now) => {
+      const current = portraitEffect;
+      if (!current || !current.frame.isConnected || !current.playing) {
+        previewEffectFrame = 0;
+        return;
+      }
+      if (current.lastTs === null) current.lastTs = now;
+      const delta = Math.min(0.1, (now - current.lastTs) / 1000);
+      current.lastTs = now;
+      const next = current.elapsed + delta;
+      if (next >= current.duration) {
+        if (current.loop) {
+          current.elapsed = next % current.duration;
+        } else {
+          current.elapsed = Math.max(0, current.duration - 0.0001);
+          current.playing = false;
+          drawPortraitEffect(current.elapsed);
+          previewEffectFrame = 0;
+          pausePreviewMusic();
+          return;
+        }
+      } else {
+        current.elapsed = next;
+      }
+      drawPortraitEffect(current.elapsed);
+      previewEffectFrame = requestAnimationFrame(step);
+    };
+    previewEffectFrame = requestAnimationFrame(step);
+  }
+
+  /** 포트레이트 미리보기용 텍스트 효과 상태를 준비합니다. (기본은 정지 상태) */
+  function initPortraitEffect(frame, form) {
+    stopPortraitEffect();
+    const textEl = frame.querySelector('.studio-frame__text');
+    if (!textEl) return;
+    const entries = Array.from(textEl.querySelectorAll('.studio-frame__line'))
+      .filter((line) => !line.classList.contains('is-empty'))
+      .map((line, index) => ({ line, index }));
+    if (!entries.length) return;
+
+    portraitEffect = {
+      frame,
+      entries,
+      effect: form.style.effect || 'fade',
+      duration: Math.max(4, Math.min(60, Number(form.style.duration) || 12)),
+      elapsed: 0,
+      playing: false,
+      loop: previewLoop,
+      lastTs: null,
+    };
+    drawPortraitEffect(0);
+  }
+
   /** 미리보기 영상/카드 아래에 재생/일시정지/정지 · 볼륨 · 시간/진행바 · 루프 컨트롤러를 붙입니다. */
   function mountPreviewController(container) {
     stopPreviewController();
@@ -930,8 +1053,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const playBtn = makeBtn('재생', '▶');
     const pauseBtn = makeBtn('일시정지', '❚❚');
     const stopBtn = makeBtn('정지', '■');
-    const loopBtn = makeBtn('반복 재생', '↻ 루프 ON', 'preview-controller__loop is-active');
-    loopBtn.setAttribute('aria-pressed', 'true');
+    const loopBtn = makeBtn('반복 재생', '↻ 루프 OFF', 'preview-controller__loop');
     [playBtn, pauseBtn, stopBtn].forEach((button) => button.setAttribute('aria-pressed', 'false'));
 
     const volumeWrap = document.createElement('label');
@@ -952,15 +1074,20 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     bar.append(progressRow, controls);
     container.appendChild(bar);
 
-    const initialLoop = hasPlayer ? Boolean(player.loop) : true;
+    const initialLoop = hasPlayer
+      ? Boolean(player.loop)
+      : (portraitEffect ? Boolean(portraitEffect.loop) : previewLoop);
     loopBtn.classList.toggle('is-active', initialLoop);
     loopBtn.setAttribute('aria-pressed', String(initialLoop));
     loopBtn.textContent = initialLoop ? '↻ 루프 ON' : '↻ 루프 OFF';
 
     let seeking = false;
+    let wasPlaying = hasPlayer ? Boolean(player.playing) : false;
     let mode = hasPlayer
-      ? (player.playing ? 'playing' : 'paused')
-      : ((previewMusic || previewAmbient) ? 'playing' : 'stopped');
+      ? (player.playing ? 'playing' : ((player.currentTime || 0) > 0 ? 'paused' : 'stopped'))
+      : (portraitEffect
+        ? (portraitEffect.playing ? 'playing' : 'stopped')
+        : ((previewMusic || previewAmbient) ? 'playing' : 'stopped'));
 
     const syncModeButtons = (isPlaying) => {
       [playBtn, pauseBtn, stopBtn].forEach((button, index) => {
@@ -975,7 +1102,19 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
     const update = () => {
       if (!hasPlayer) {
-        // 포트레이트 미리보기는 영상 플레이어가 없으므로 배경 음악만 제어합니다.
+        // 포트레이트 미리보기: 카드 텍스트 효과와 배경 음악 상태를 표시합니다.
+        if (portraitEffect) {
+          const duration = portraitEffect.duration || 0;
+          const current = Math.min(portraitEffect.elapsed || 0, duration);
+          const isPlaying = Boolean(portraitEffect.playing);
+          if (isPlaying) mode = 'playing';
+          else if (mode === 'playing') {
+            const atEnd = duration > 0 && current >= duration - 0.02;
+            mode = atEnd ? 'stopped' : 'paused';
+          }
+          syncModeButtons(isPlaying);
+          return;
+        }
         if (previewMusic && !previewMusic.paused) mode = 'playing';
         else if (previewMusic && previewMusic.paused && mode === 'playing') mode = 'paused';
         syncModeButtons(mode === 'playing');
@@ -997,12 +1136,15 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
         const atEnd = duration > 0 && current >= duration - 0.02;
         mode = atEnd ? 'stopped' : 'paused';
       }
+      if (wasPlaying && !isPlaying && mode === 'stopped') pausePreviewMusic();
+      wasPlaying = isPlaying;
       syncModeButtons(isPlaying);
     };
 
     playBtn.addEventListener('click', () => {
       mode = 'playing';
       if (hasPlayer) player.play();
+      else if (portraitEffect) playPortraitEffect();
       resumePreviewMusic();
       update();
     });
@@ -1010,6 +1152,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     pauseBtn.addEventListener('click', () => {
       mode = 'paused';
       if (hasPlayer) player.pause();
+      else if (portraitEffect) pausePortraitEffect();
       pausePreviewMusic();
       update();
     });
@@ -1019,6 +1162,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       if (hasPlayer) {
         player.pause();
         player.seek(0);
+      } else if (portraitEffect) {
+        resetPortraitEffect();
       }
       pausePreviewMusic();
       if (previewMusic) {
@@ -1028,13 +1173,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     });
 
     loopBtn.addEventListener('click', () => {
-      let next;
-      if (hasPlayer) {
-        next = !player.loop;
-        player.setLoop(next);
-      } else {
-        next = loopBtn.getAttribute('aria-pressed') !== 'true';
-      }
+      const next = !previewLoop;
+      previewLoop = next;
+      if (hasPlayer) player.setLoop(next);
+      else if (portraitEffect) portraitEffect.loop = next;
       if (previewMusic) previewMusic.loop = next;
       loopBtn.classList.toggle('is-active', next);
       loopBtn.setAttribute('aria-pressed', String(next));
@@ -1086,6 +1228,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
 
     stopPreviewController();
+    stopPortraitEffect();
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
     renderedPreviewForm = form;
@@ -1102,7 +1245,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       preview.appendChild(canvas);
       sizePreview(form);
       previewPlayer = createPlayer(stage, form, { muted: true, author: form.author });
-      previewPlayer.play();
+      // 미리보기 영상은 기본적으로 한 번만 재생하고, 플레이 버튼을 눌렀을 때만 시작합니다.
+      previewPlayer.setLoop(previewLoop);
       mountPreviewController(preview);
       return;
     }
@@ -1110,7 +1254,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const canvas = document.createElement('div');
     canvas.className = 'studio-preview__canvas';
     const frame = document.createElement('div');
-    frame.className = `studio-frame font-${form.style.font} border-${form.style.border}`;
+    frame.className = `studio-frame font-${form.style.font} border-${form.style.border} effect-${form.style.effect || 'fade'}`;
     if (form.style.background) {
       const background = form.style.background;
       if (isCustomBackground(background)) {
@@ -1129,7 +1273,13 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     heading.textContent = form.title;
     const poem = document.createElement('p');
     poem.className = 'studio-frame__text';
-    poem.textContent = form.body || '시를 입력해 주세요.';
+    // 줄 단위로 나누어 페이드·타자기·패럴랙스·반짝임 효과를 적용합니다.
+    String(form.body || '시를 입력해 주세요.').split(/\r?\n/).forEach((rawLine) => {
+      const line = document.createElement('span');
+      line.className = `studio-frame__line${rawLine.trim() ? '' : ' is-empty'}`;
+      line.textContent = rawLine || '\u00a0';
+      poem.appendChild(line);
+    });
     frame.append(heading);
     if (form.author) {
       const author = document.createElement('p');
@@ -1141,6 +1291,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     canvas.appendChild(frame);
     preview.appendChild(canvas);
     sizePreview(form);
+    initPortraitEffect(frame, form);
     mountPreviewController(preview);
   }
 
