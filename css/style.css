@@ -60,7 +60,8 @@ body::before {
   z-index: 0;
   display: block;
   pointer-events: none;
-  opacity: 0.62;
+  background: #000000;
+  filter: brightness(0.62);
 }
 main,
 .site-footer { position: relative; z-index: 1; }

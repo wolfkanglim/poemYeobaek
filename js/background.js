@@ -27,8 +27,8 @@ window.addEventListener('mousemove', function(event){
 
 ctx.fillStyle = '#555';
 ctx.font = '900 18px Verdana';
-ctx.fillText('MATRIX', 0, 30);
-const textCoordinates = ctx.getImageData(0, 0, 560, 100);
+ctx.fillText('D A V I D', 0, 30);
+const textCoordinates = ctx.getImageData(-70, 10, 560, 1100);
 
 class Particle{
     constructor(x, y){
