@@ -708,6 +708,11 @@ function initHeroTyping() {
 }
 
 function init() {
+  // TextEffectAnimation 장면을 홈페이지 전체의 고정 배경으로 불러옵니다.
+  import('./background.js').catch((error) => {
+    console.warn('홈페이지 배경 효과를 불러오지 못했습니다.', error);
+  });
+
   initHeroTyping();
   initSettings();
   initUploadMusic();
