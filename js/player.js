@@ -864,6 +864,8 @@ export function createPlayer(container, item, options = {}) {
       return;
     }
 
+    const customBodySize = Number(style.bodySize);
+    const hasCustomBodySize = Number.isFinite(customBodySize) && customBodySize > 0;
     const requestedFontSize = resolveFontSize(style.bodySize, clamp(Math.round(w * 0.033), 15, 30));
     const requestedLineHeight = requestedFontSize * 1.85;
     const margin = 16;
@@ -879,13 +881,18 @@ export function createPlayer(container, item, options = {}) {
     let lineHeight = requestedLineHeight;
     let bodyTop = naturalTop;
 
-    // 고정 비율 화면에서 본문이 제목 영역이나 아래쪽으로 넘치면 비율을 깨지 않고 글자 크기를 줄여 맞춥니다.
+    // 사용자가 고른 본문 글자 크기는 본문 길이와 관계없이 그대로 유지합니다.
+    // 고른 크기가 없을 때만 화면 비율에 맞춰 줄여 맞춥니다.
     if (needsFit) {
-      const scale = naturalHeight > availableHeight ? availableHeight / naturalHeight : 1;
-      fontSize = Math.max(4, requestedFontSize * scale);
-      lineHeight = requestedLineHeight * scale;
-      const fittedHeight = rowCount * lineHeight;
-      bodyTop = bodyAreaTop + Math.max(0, (availableHeight - fittedHeight) / 2);
+      if (hasCustomBodySize) {
+        bodyTop = Math.max(bodyAreaTop, naturalTop);
+      } else {
+        const scale = naturalHeight > availableHeight ? availableHeight / naturalHeight : 1;
+        fontSize = Math.max(4, requestedFontSize * scale);
+        lineHeight = requestedLineHeight * scale;
+        const fittedHeight = rowCount * lineHeight;
+        bodyTop = bodyAreaTop + Math.max(0, (availableHeight - fittedHeight) / 2);
+      }
     }
 
     const perLine = duration / lines.length;
