@@ -73,13 +73,24 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       date.textContent = dateOf(item);
       top.append(badge, date);
 
+      const cardStyle = item.style || {};
+      const cardFont = String(cardStyle.font || 'serif');
+      const titleSize = Number(cardStyle.titleSize);
+      const bodySize = Number(cardStyle.bodySize);
+      if (Number.isFinite(titleSize) && titleSize > 0) {
+        card.style.setProperty('--card-title-size', `${titleSize}px`);
+      }
+      if (Number.isFinite(bodySize) && bodySize > 0) {
+        card.style.setProperty('--card-body-size', `${bodySize}px`);
+      }
+
       const body = document.createElement('div');
       body.className = 'poem-card__body';
       const title = document.createElement('h3');
-      title.className = 'poem-card__title';
+      title.className = `poem-card__title font-${cardFont}`;
       title.textContent = item.title;
       const excerpt = document.createElement('p');
-      excerpt.className = 'poem-card__excerpt';
+      excerpt.className = `poem-card__excerpt font-${cardFont}`;
       excerpt.textContent = cardExcerptOf(item);
       body.append(title, excerpt);
 
@@ -203,6 +214,8 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     quote.textContent = quoteText;
     quote.hidden = !quoteText;
     quote.className = `poem-modal__quote font-${item.style.font}`;
+    const quoteSize = Number(item.style && item.style.bodySize);
+    quote.style.fontSize = Number.isFinite(quoteSize) && quoteSize > 0 ? `${quoteSize}px` : '';
 
     player = createPlayer(visual, item, {
       muted: true,

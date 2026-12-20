@@ -7,6 +7,38 @@ const FONT_FAMILIES = {
   sans: '"Noto Sans KR", system-ui, sans-serif',
   batang: '"Gowun Batang", "Noto Serif KR", serif',
   dodum: '"Gowun Dodum", "Noto Sans KR", sans-serif',
+  nanumMyeongjo: '"Nanum Myeongjo", "Noto Serif KR", serif',
+  nanumGothic: '"Nanum Gothic", "Noto Sans KR", sans-serif',
+  songMyung: '"Song Myung", "Noto Serif KR", serif',
+  hahmlet: '"Hahmlet", "Noto Serif KR", serif',
+  jejuMyeongjo: '"Jeju Myeongjo", "Noto Serif KR", serif',
+  jejuHallasan: '"Jeju Hallasan", "Noto Serif KR", serif',
+  ibmPlex: '"IBM Plex Sans KR", "Noto Sans KR", sans-serif',
+  gothicA1: '"Gothic A1", "Noto Sans KR", sans-serif',
+  nanumCoding: '"Nanum Gothic Coding", "Noto Sans KR", monospace',
+  nanumPen: '"Nanum Pen Script", "Gowun Dodum", cursive',
+  nanumBrush: '"Nanum Brush Script", "Gowun Dodum", cursive',
+  gaegu: '"Gaegu", "Gowun Dodum", cursive',
+  gamjaFlower: '"Gamja Flower", "Gowun Dodum", cursive',
+  hiMelody: '"Hi Melody", "Gowun Dodum", cursive',
+  poorStory: '"Poor Story", "Gowun Dodum", cursive',
+  cuteFont: '"Cute Font", "Gowun Dodum", cursive',
+  dongle: '"Dongle", "Gowun Dodum", sans-serif',
+  gugi: '"Gugi", "Gowun Dodum", cursive',
+  dokdo: '"Dokdo", "Gowun Dodum", cursive',
+  kirangHaerang: '"Kirang Haerang", "Gowun Dodum", cursive',
+  singleDay: '"Single Day", "Gowun Dodum", cursive',
+  yeonSung: '"Yeon Sung", "Gowun Dodum", cursive',
+  stylish: '"Stylish", "Gowun Dodum", sans-serif',
+  sunflower: '"Sunflower", "Gowun Dodum", sans-serif',
+  blackHanSans: '"Black Han Sans", "Noto Sans KR", sans-serif',
+  doHyeon: '"Do Hyeon", "Noto Sans KR", sans-serif',
+  jua: '"Jua", "Gowun Dodum", sans-serif',
+  diphylleia: '"Diphylleia", "Noto Serif KR", serif',
+  moiraiOne: '"Moirai One", "Noto Serif KR", serif',
+  gasoekOne: '"Gasoek One", "Noto Sans KR", sans-serif',
+  bagelFatOne: '"Bagel Fat One", "Noto Sans KR", sans-serif',
+  orbit: '"Orbit", "Noto Sans KR", sans-serif',
 };
 
 function clamp(value, min, max) {
@@ -970,6 +1002,16 @@ export function createPlayer(container, item, options = {}) {
     if (next.author !== undefined) author = String(next.author || '');
     if (next.body !== undefined) setBodyText(next.body);
     drawFrame(elapsed);
+  }
+
+  // 캔버스 글꼴은 DOM에서 쓰이지 않으면 늦게 불러오므로, 선택한 글꼴을 미리 불러온 뒤 다시 그립니다.
+  if (document.fonts && typeof document.fonts.load === 'function') {
+    const primaryFamily = fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
+    Promise.allSettled(
+      [400, 500, 600].map((weight) => document.fonts.load(`${weight} 24px "${primaryFamily}"`)),
+    ).then(() => {
+      if (!destroyed) drawFrame(elapsed);
+    });
   }
 
   resize();

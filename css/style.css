@@ -953,11 +953,11 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   overflow: hidden;
 }
 .poem-card__title {
-  font-family: var(--serif); font-size: 1.35rem; font-weight: 600;
+  font-size: var(--card-title-size, 1.35rem); font-weight: 600;
   color: var(--gold-soft); margin-bottom: 10px;
 }
 .poem-card__excerpt {
-  font-family: var(--serif); font-size: 0.88rem; line-height: 1.8;
+  font-size: var(--card-body-size, 0.88rem); line-height: 1.8;
   color: rgba(236, 230, 218, 0.9);
   white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere;
 }
@@ -974,6 +974,38 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .font-sans { font-family: "Noto Sans KR", system-ui, sans-serif; }
 .font-batang { font-family: "Gowun Batang", "Noto Serif KR", serif; }
 .font-dodum { font-family: "Gowun Dodum", "Noto Sans KR", sans-serif; }
+.font-nanumMyeongjo { font-family: "Nanum Myeongjo", "Noto Serif KR", serif; }
+.font-nanumGothic { font-family: "Nanum Gothic", "Noto Sans KR", sans-serif; }
+.font-songMyung { font-family: "Song Myung", "Noto Serif KR", serif; }
+.font-hahmlet { font-family: "Hahmlet", "Noto Serif KR", serif; }
+.font-jejuMyeongjo { font-family: "Jeju Myeongjo", "Noto Serif KR", serif; }
+.font-jejuHallasan { font-family: "Jeju Hallasan", "Noto Serif KR", serif; }
+.font-ibmPlex { font-family: "IBM Plex Sans KR", "Noto Sans KR", sans-serif; }
+.font-gothicA1 { font-family: "Gothic A1", "Noto Sans KR", sans-serif; }
+.font-nanumCoding { font-family: "Nanum Gothic Coding", "Noto Sans KR", monospace; }
+.font-nanumPen { font-family: "Nanum Pen Script", "Gowun Dodum", cursive; }
+.font-nanumBrush { font-family: "Nanum Brush Script", "Gowun Dodum", cursive; }
+.font-gaegu { font-family: "Gaegu", "Gowun Dodum", cursive; }
+.font-gamjaFlower { font-family: "Gamja Flower", "Gowun Dodum", cursive; }
+.font-hiMelody { font-family: "Hi Melody", "Gowun Dodum", cursive; }
+.font-poorStory { font-family: "Poor Story", "Gowun Dodum", cursive; }
+.font-cuteFont { font-family: "Cute Font", "Gowun Dodum", cursive; }
+.font-dongle { font-family: "Dongle", "Gowun Dodum", sans-serif; }
+.font-gugi { font-family: "Gugi", "Gowun Dodum", cursive; }
+.font-dokdo { font-family: "Dokdo", "Gowun Dodum", cursive; }
+.font-kirangHaerang { font-family: "Kirang Haerang", "Gowun Dodum", cursive; }
+.font-singleDay { font-family: "Single Day", "Gowun Dodum", cursive; }
+.font-yeonSung { font-family: "Yeon Sung", "Gowun Dodum", cursive; }
+.font-stylish { font-family: "Stylish", "Gowun Dodum", sans-serif; }
+.font-sunflower { font-family: "Sunflower", "Gowun Dodum", sans-serif; }
+.font-blackHanSans { font-family: "Black Han Sans", "Noto Sans KR", sans-serif; }
+.font-doHyeon { font-family: "Do Hyeon", "Noto Sans KR", sans-serif; }
+.font-jua { font-family: "Jua", "Gowun Dodum", sans-serif; }
+.font-diphylleia { font-family: "Diphylleia", "Noto Serif KR", serif; }
+.font-moiraiOne { font-family: "Moirai One", "Noto Serif KR", serif; }
+.font-gasoekOne { font-family: "Gasoek One", "Noto Sans KR", sans-serif; }
+.font-bagelFatOne { font-family: "Bagel Fat One", "Noto Sans KR", sans-serif; }
+.font-orbit { font-family: "Orbit", "Noto Sans KR", sans-serif; }
 
 /* ---------------- Poem modal ---------------- */
 .poem-modal {
