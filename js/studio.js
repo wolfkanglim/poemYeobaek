@@ -12,6 +12,29 @@ import {
   saveAudioFile, makeAudioValue, resolveAudioSource, isCustomAudio,
 } from './media.js';
 
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+const EFFECT_ALIASES = { fade: 'fadeUp', parallax: 'wave' };
+const CHAR_EFFECTS = new Set(['letterBloom', 'tracking', 'twinkle']);
+
+function normalizeEffect(value) {
+  const name = String(value || '').trim();
+  if (!name) return 'fadeUp';
+  return EFFECT_ALIASES[name] || name;
+}
+
 /** 정적 사이트라 서버 폴더를 직접 읽을 수 없으므로 images 폴더 구성을 그대로 등록합니다. */
 function makeBackgroundFolder(id, label, dir, files) {
   const prefix = dir ? `./images/${dir}/` : './images/';
@@ -907,7 +930,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     authorSizeSelect.value = form.style?.authorSize ? String(form.style.authorSize) : '';
     bodySizeSelect.value = form.style?.bodySize ? String(form.style.bodySize) : '';
     borderSelect.value = form.style?.border || DEFAULT_STYLE.border;
-    effectSelect.value = form.style?.effect || DEFAULT_STYLE.effect;
+    effectSelect.value = normalizeEffect(form.style?.effect);
     durationInput.value = form.style?.duration || DEFAULT_STYLE.duration;
     typeButtons.forEach((button) => button.classList.toggle('is-active', button.dataset.publishType === form.type));
     syncBackgroundThumbs();
@@ -971,38 +994,250 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     }
   }
 
-  /** 현재 경과 시간에 맞춰 포트레이트 텍스트 효과를 한 프레임 그립니다. */
+  /** 현재 경과 시간에 맞춰 포트레이트 텍스트 효과 한 프레임을 그립니다. */
   function drawPortraitEffect(elapsed) {
     const state = portraitEffect;
     if (!state) return;
-    const { entries, effect, duration } = state;
+    const { entries, textEl, duration } = state;
+    const effect = normalizeEffect(state.effect);
     const perLine = duration / entries.length;
-    entries.forEach(({ line, index }) => {
-      const t = (elapsed - index * perLine) / perLine;
-      if (effect === 'fade') {
-        const alpha = t < 0 ? 0 : (t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.22) : 1);
-        line.style.opacity = alpha.toFixed(3);
-      } else if (effect === 'typewriter') {
-        if (t < 0) {
-          line.style.opacity = '0';
-          line.style.clipPath = 'inset(0 100% 0 0)';
-        } else {
-          const reveal = Math.min(1, Math.max(0, t / 0.72));
-          line.style.opacity = '1';
-          line.style.clipPath = reveal >= 1 ? 'none' : `inset(0 ${((1 - reveal) * 100).toFixed(2)}% 0 0)`;
+    const frameH = state.frame.clientHeight || 480;
+
+    if (textEl) {
+      if (effect === 'marquee') {
+        const p = clamp(elapsed / duration, 0, 1);
+        const travel = frameH * 0.5;
+        textEl.style.transform = `translateY(${((1 - p) * travel - p * travel).toFixed(2)}px)`;
+      } else {
+        textEl.style.transform = '';
+      }
+    }
+
+    entries.forEach(({ line, index, fontSize }) => {
+      line.style.opacity = '';
+      line.style.transform = '';
+      line.style.filter = '';
+      line.style.textShadow = '';
+      line.style.clipPath = '';
+      line.style.letterSpacing = '';
+      line.style.backgroundPosition = '';
+
+      const chars = Array.from(line.querySelectorAll('.studio-frame__char'));
+      chars.forEach((span) => {
+        span.style.opacity = '';
+        span.style.transform = '';
+        span.style.filter = '';
+        span.style.marginLeft = '';
+        span.style.textShadow = '';
+      });
+
+      const t = elapsed - index * perLine;
+      if (effect !== 'marquee' && t < 0) {
+        line.style.opacity = '0';
+        return;
+      }
+
+      const progress = (factor) => clamp(t / Math.max(0.001, perLine * factor), 0, 1);
+      const e = easeOutCubic(progress(0.72));
+
+      const setLine = (opts = {}) => {
+        line.style.opacity = String(clamp(opts.opacity == null ? 1 : opts.opacity, 0, 1));
+        line.style.transform = opts.transform || '';
+        line.style.filter = opts.filter || '';
+        line.style.textShadow = opts.textShadow || '';
+        line.style.clipPath = opts.clipPath || '';
+        line.style.backgroundPosition = opts.backgroundPosition || '';
+      };
+
+      switch (effect) {
+        case 'typewriter': {
+          const p = progress(0.72);
+          setLine({
+            opacity: 1,
+            clipPath: p >= 1 ? 'none' : `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)`,
+          });
+          break;
         }
-      } else if (effect === 'parallax') {
-        line.style.opacity = '1';
-        line.style.transform = `translateY(${(Math.sin(elapsed * 0.7 + index * 0.55) * 5).toFixed(2)}px)`;
-      } else if (effect === 'shimmer') {
-        line.style.opacity = '1';
-        const pos = ((elapsed % 4) / 4) * 240 - 70;
-        line.style.backgroundPosition = `${pos.toFixed(2)}% 0`;
+        case 'blurIn': {
+          setLine({
+            opacity: 0.2 + e * 0.8,
+            transform: `translateY(${((1 - e) * 6).toFixed(2)}px)`,
+            filter: `blur(${((1 - e) * 14).toFixed(2)}px)`,
+          });
+          break;
+        }
+        case 'zoomIn': {
+          setLine({ opacity: 0.15 + e * 0.85, transform: `scale(${(0.82 + e * 0.18).toFixed(3)})` });
+          break;
+        }
+        case 'slideLeft': {
+          setLine({ opacity: 0.2 + e * 0.8, transform: `translateX(${((1 - e) * 12).toFixed(2)}%)` });
+          break;
+        }
+        case 'slideRight': {
+          setLine({ opacity: 0.2 + e * 0.8, transform: `translateX(${(-(1 - e) * 12).toFixed(2)}%)` });
+          break;
+        }
+        case 'wave': {
+          const wx = Math.sin(elapsed * 1.6 + index * 0.6) * 3;
+          const wy = Math.sin(elapsed * 2.4 + index * 0.8) * 5 * (0.4 + e * 0.6);
+          setLine({ opacity: 0.35 + e * 0.65, transform: `translate(${wx.toFixed(2)}px, ${wy.toFixed(2)}px)` });
+          break;
+        }
+        case 'glowPulse': {
+          const pulse = (Math.sin(elapsed * 2.2 + index * 0.5) + 1) / 2;
+          const blur = 14 + pulse * 24;
+          const alpha = 0.35 + pulse * 0.45;
+          setLine({
+            opacity: 0.55 + e * 0.45,
+            textShadow: `0 0 ${blur.toFixed(1)}px rgba(244, 222, 170, ${alpha.toFixed(2)})`,
+          });
+          break;
+        }
+        case 'shakeIn': {
+          const shake = (1 - e) * 6;
+          const sx = Math.sin(elapsed * 28 + index * 1.7) * shake;
+          const sy = Math.cos(elapsed * 24 + index * 1.3) * shake * 0.4;
+          setLine({ opacity: 0.25 + e * 0.75, transform: `translate(${sx.toFixed(2)}px, ${sy.toFixed(2)}px)` });
+          break;
+        }
+        case 'rotateIn': {
+          const deg = (1 - e) * (-0.12 + index * 0.01) * (180 / Math.PI);
+          setLine({
+            opacity: 0.2 + e * 0.8,
+            transform: `translateY(${((1 - e) * 14).toFixed(2)}px) rotate(${deg.toFixed(2)}deg) scale(${(0.9 + e * 0.1).toFixed(3)})`,
+          });
+          break;
+        }
+        case 'marquee': {
+          setLine({ opacity: 1 });
+          break;
+        }
+        case 'letterBloom': {
+          const charDelay = Math.min(0.03, (perLine * 0.35) / Math.max(1, chars.length));
+          const cd = Math.max(0.08, perLine * 0.45);
+          chars.forEach((span, j) => {
+            const cr = clamp((t - j * charDelay) / cd, 0, 1);
+            const ce = easeOutCubic(cr);
+            span.style.opacity = (0.12 + ce * 0.88).toFixed(3);
+            span.style.transform = `translateY(${((1 - ce) * 12).toFixed(2)}px) scale(${(0.92 + ce * 0.08).toFixed(3)})`;
+          });
+          break;
+        }
+        case 'tracking': {
+          const te = easeOutCubic(progress(0.9));
+          const gap = -fontSize * 0.28 * (1 - te);
+          chars.forEach((span, j) => {
+            span.style.opacity = (0.12 + te * 0.88).toFixed(3);
+            if (j > 0) span.style.marginLeft = `${gap.toFixed(2)}px`;
+          });
+          break;
+        }
+        case 'twinkle': {
+          const te = easeOutCubic(progress(0.65));
+          chars.forEach((span, j) => {
+            const pulse = (Math.sin(elapsed * 3 + j * 0.7 + index * 0.5) + 1) / 2;
+            span.style.opacity = ((0.2 + te * 0.8) * (0.7 + pulse * 0.3)).toFixed(3);
+            span.style.transform = `translateY(${((1 - te) * 8).toFixed(2)}px)`;
+          });
+          break;
+        }
+        case 'mistReveal': {
+          const me = easeOutCubic(progress(0.82));
+          setLine({
+            opacity: 1,
+            filter: `blur(${((1 - me) * 6).toFixed(2)}px)`,
+            clipPath: me >= 1 ? 'none' : `inset(${((1 - me) * 100).toFixed(2)}% 0 0 0)`,
+          });
+          break;
+        }
+        case 'focusIn': {
+          const fe = easeOutCubic(progress(0.85));
+          setLine({
+            opacity: 0.08 + fe * 0.92,
+            transform: `scale(${(1.12 - 0.12 * fe).toFixed(3)})`,
+            filter: `blur(${((1 - fe) * 14).toFixed(2)}px)`,
+          });
+          break;
+        }
+        case 'shimmer': {
+          const pos = ((elapsed % 3.6) / 3.6) * 240 - 70;
+          setLine({
+            opacity: 0.25 + e * 0.75,
+            backgroundPosition: `${pos.toFixed(2)}% 0`,
+          });
+          break;
+        }
+        case 'inkWash': {
+          const ie = easeOutCubic(progress(1));
+          setLine({
+            opacity: 0.12 + ie * 0.88,
+            transform: `scale(${(0.9 + ie * 0.1).toFixed(3)})`,
+            filter: `blur(${((1 - ie) * 16).toFixed(2)}px)`,
+            textShadow: `0 0 ${((1 - ie) * 40).toFixed(1)}px rgba(226, 210, 173, ${((1 - ie) * 0.65).toFixed(2)})`,
+          });
+          break;
+        }
+        case 'breeze': {
+          const be = easeOutCubic(progress(0.65));
+          const bx = Math.sin(elapsed * 1.1 + index * 0.7) * 10 * be;
+          const by = Math.sin(elapsed * 0.8 + index * 0.45) * 4 * be;
+          const brot = Math.sin(elapsed * 0.9 + index * 0.5) * 0.008 * be * (180 / Math.PI);
+          setLine({
+            opacity: 0.3 + be * 0.7,
+            transform: `translate(${bx.toFixed(2)}px, ${by.toFixed(2)}px) rotate(${brot.toFixed(2)}deg)`,
+          });
+          break;
+        }
+        case 'flicker': {
+          const fe = easeOutCubic(progress(0.7));
+          const settle = clamp((t - perLine * 0.34) / Math.max(0.001, perLine * 0.2), 0, 1);
+          let flick = 1;
+          if (settle < 1) {
+            const n = Math.sin(elapsed * 41 + index * 2.1) * Math.sin(elapsed * 19 + index * 1.3);
+            flick = 0.25 + 0.75 * (n * 0.5 + 0.5);
+          }
+          const pulse = (Math.sin(elapsed * 2.4 + index * 0.6) + 1) / 2;
+          const blur = 12 + pulse * 16;
+          const alpha = 0.24 + pulse * 0.26;
+          setLine({
+            opacity: (0.2 + fe * 0.8) * flick,
+            textShadow: `0 0 ${blur.toFixed(1)}px rgba(244, 222, 170, ${alpha.toFixed(2)})`,
+          });
+          break;
+        }
+        case 'dropIn': {
+          const de = easeOutBack(progress(0.72));
+          setLine({
+            opacity: 0.15 + clamp(de, 0, 1) * 0.85,
+            transform: `translateY(${(-(1 - de) * frameH * 0.14).toFixed(2)}px)`,
+          });
+          break;
+        }
+        case 'curtain': {
+          const ce = easeOutCubic(progress(0.72));
+          setLine({
+            opacity: 0.2 + ce * 0.8,
+            transform: `scaleX(${(0.05 + ce * 0.95).toFixed(3)})`,
+          });
+          break;
+        }
+        case 'fadeUp':
+        default: {
+          setLine({
+            opacity: 0.25 + e * 0.75,
+            transform: `translateY(${((1 - e) * 12).toFixed(2)}px)`,
+          });
+          break;
+        }
       }
     });
   }
 
   function stopPortraitEffect() {
+    if (portraitEffect && portraitEffect.textEl) {
+      portraitEffect.textEl.style.transform = '';
+    }
     if (previewEffectFrame) {
       cancelAnimationFrame(previewEffectFrame);
       previewEffectFrame = 0;
@@ -1074,13 +1309,18 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (!textEl) return;
     const entries = Array.from(textEl.querySelectorAll('.studio-frame__line'))
       .filter((line) => !line.classList.contains('is-empty'))
-      .map((line, index) => ({ line, index }));
+      .map((line, index) => ({
+        line,
+        index,
+        fontSize: parseFloat(window.getComputedStyle(line).fontSize) || 16,
+      }));
     if (!entries.length) return;
 
     portraitEffect = {
       frame,
+      textEl,
       entries,
-      effect: form.style.effect || 'fade',
+      effect: normalizeEffect(form.style.effect),
       duration: Math.max(4, Math.min(60, Number(form.style.duration) || 12)),
       elapsed: 0,
       playing: false,
@@ -1337,7 +1577,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const canvas = document.createElement('div');
     canvas.className = 'studio-preview__canvas';
     const frame = document.createElement('div');
-    frame.className = `studio-frame font-${form.style.font} border-${form.style.border} effect-${form.style.effect || 'fade'}`;
+    const previewEffect = normalizeEffect(form.style.effect);
+    frame.className = `studio-frame font-${form.style.font} border-${form.style.border} effect-${previewEffect}`;
     if (form.style.background) {
       const background = form.style.background;
       if (isCustomBackground(background)) {
@@ -1356,11 +1597,22 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     heading.textContent = form.title;
     const poem = document.createElement('p');
     poem.className = 'studio-frame__text';
-    // 줄 단위로 나누어 페이드·타자기·패럴랙스·반짝임 효과를 적용합니다.
+    // 줄 단위로 나누어 22가지 텍스트 효과를 적용합니다.
+    const charEffect = CHAR_EFFECTS.has(previewEffect);
     String(form.body || '시를 입력해 주세요.').split(/\r?\n/).forEach((rawLine) => {
       const line = document.createElement('span');
       line.className = `studio-frame__line${rawLine.trim() ? '' : ' is-empty'}`;
-      line.textContent = rawLine || '\u00a0';
+      if (charEffect && rawLine.trim()) {
+        // 글자 단위 효과는 글자마다 span을 두어 위치·투명도를 따로 움직입니다.
+        Array.from(rawLine).forEach((ch) => {
+          const charSpan = document.createElement('span');
+          charSpan.className = 'studio-frame__char';
+          charSpan.textContent = ch;
+          line.appendChild(charSpan);
+        });
+      } else {
+        line.textContent = rawLine || '\u00a0';
+      }
       poem.appendChild(line);
     });
     frame.append(heading);

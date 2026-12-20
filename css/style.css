@@ -1755,6 +1755,7 @@ kbd {
   white-space: pre-wrap; word-break: keep-all; line-height: 1.9;
 }
 .studio-frame__line { display: block; min-height: 1em; }
+.studio-frame__char { display: inline-block; white-space: pre; }
 /* 반짝임 효과: 글자 자체에 흐르는 금빛 그라디언트 */
 .studio-frame.effect-shimmer .studio-frame__line {
   background-image: linear-gradient(

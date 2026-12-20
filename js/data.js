@@ -18,7 +18,7 @@ export const DEFAULT_STYLE = {
   background: DEFAULT_BACKGROUND_URL,
   music: '',
   border: 'thin',
-  effect: 'fade',
+  effect: 'fadeUp',
   duration: 12,
 };
 
@@ -40,7 +40,7 @@ const FALLBACK_ITEMS = [
     title: '쉼표',
     author: '데이비드',
     body: '문장을 멈추면\n그 자리에\n숲이 자란다',
-    style: { ...DEFAULT_STYLE, effect: 'fade', border: 'frame' },
+    style: { ...DEFAULT_STYLE, effect: 'fadeUp', border: 'frame' },
   },
 ];
 

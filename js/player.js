@@ -45,6 +45,25 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+/** 예전 효과 이름은 새 텍스트 효과 목록에 맞춰 자연스럽게 이어 줍니다. */
+const EFFECT_ALIASES = { fade: 'fadeUp', parallax: 'wave' };
+
+function normalizeEffect(value) {
+  const name = String(value || '').trim();
+  if (!name) return 'fadeUp';
+  return EFFECT_ALIASES[name] || name;
+}
+
 function resolveFontSize(value, fallback, min = 8, max = 120) {
   const size = Number(value);
   return Number.isFinite(size) && size > 0 ? clamp(size, min, max) : fallback;
@@ -618,7 +637,7 @@ export function createPlayer(container, item, options = {}) {
 
   const style = item.style || {};
   const duration = clamp(Number(style.duration) || 12, 4, 60);
-  const effect = style.effect || 'fade';
+  const effect = normalizeEffect(style.effect);
   const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
   let title = String(item.title || '제목 없는 시');
   let author = String(options.author || '');
@@ -845,7 +864,7 @@ export function createPlayer(container, item, options = {}) {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, w, h);
 
-    const drift = effect === 'parallax' ? Math.sin(time * 0.35) * 12 : 0;
+    const drift = effect === 'breeze' ? Math.sin(time * 0.3) * 6 : 0;
     if (bgFrame.previousIndex >= 0) {
       const fade = clamp(bgFrame.progress, 0, 1);
       const previousMedia = backgroundMedia[bgFrame.previousIndex];
@@ -949,55 +968,408 @@ export function createPlayer(container, item, options = {}) {
 
     const perLine = duration / lines.length;
     const startY = bodyTop + lineHeight / 2;
+    const fontSpec = `500 ${fontSize}px ${fontFamily}`;
+    ctx.font = fontSpec;
 
-    ctx.font = `500 ${fontSize}px ${fontFamily}`;
+    const lineMaxWidth = Math.max(1, w - 100);
+    const totalBodyHeight = rowCount * lineHeight;
+    const isMarquee = effect === 'marquee';
+    const marqueeOffset = isMarquee
+      ? (1 - clamp(time / duration, 0, 1)) * (bodyBottomLimit + lineHeight * 0.6 - bodyTop)
+        + clamp(time / duration, 0, 1) * (bodyAreaTop - totalBodyHeight - lineHeight * 0.6 - bodyTop)
+      : 0;
+
+    /** 한 줄을 테두리·그림자·빛 번짐·반짝임과 함께 그립니다. */
+    function paintLine(text, x, y, alpha, opts = {}) {
+      if (alpha <= 0 || !text) return;
+      const {
+        blurPx = 0,
+        scale = 1,
+        scaleX = 1,
+        rot = 0,
+        glowBlur = 0,
+        glowAlpha = 0,
+        haloBlur = 0,
+        haloColor = '',
+        haloAlpha = 0,
+        shimmer = null,
+      } = opts;
+      ctx.save();
+      ctx.translate(x, y);
+      if (rot) ctx.rotate(rot);
+      if (scale !== 1 || scaleX !== 1) ctx.scale(scale * scaleX, scale);
+      if (blurPx > 0) ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
+      ctx.font = fontSpec;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // 밝은 배경에서도 본문이 읽히도록 얇은 어두운 테두리를 먼저 그립니다.
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.1));
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = Math.max(6, fontSize * 0.28);
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeText(text, 0, 0);
+      ctx.restore();
+
+      // 글로우 펄스·네온 점등용 은은한 빛무리
+      if (glowBlur > 0 && glowAlpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = alpha * glowAlpha;
+        ctx.fillStyle = 'rgba(246, 234, 204, 1)';
+        ctx.shadowColor = 'rgba(244, 222, 170, 1)';
+        ctx.shadowBlur = glowBlur;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+
+      // 수묵 번짐용 은은한 번짐(halo)
+      if (haloBlur > 0 && haloColor) {
+        ctx.save();
+        ctx.globalAlpha = alpha * haloAlpha;
+        ctx.fillStyle = haloColor;
+        ctx.shadowColor = haloColor;
+        ctx.shadowBlur = haloBlur;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+
+      // 본문
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(244, 238, 226, 0.97)';
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+
+      // 빛의 흐름: 글자 위를 지나가는 밝은 띠
+      if (shimmer != null) {
+        const bandPos = shimmer;
+        if (bandPos > -0.15 && bandPos < 1.15) {
+          const textW = Math.max(1, opts.textWidth || ctx.measureText(text).width);
+          const p = clamp(bandPos, 0, 1);
+          const startX = -textW / 2;
+          const g = ctx.createLinearGradient(startX, 0, startX + textW, 0);
+          g.addColorStop(0, 'rgba(255, 255, 255, 0)');
+          if (p - 0.09 > 0.001) g.addColorStop(p - 0.09, 'rgba(255, 255, 255, 0)');
+          g.addColorStop(p, 'rgba(255, 255, 255, 1)');
+          if (p + 0.09 < 0.999) g.addColorStop(p + 0.09, 'rgba(255, 255, 255, 0)');
+          g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = g;
+          ctx.fillText(text, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /** 글자마다 위치·투명도·번짐을 다르게 그리는 효과용 헬퍼입니다. */
+    function paintLineByChars(text, x, y, alpha, opts = {}) {
+      const chars = Array.from(text);
+      if (!chars.length) return;
+      const charGap = opts.charGap || 0;
+      const perChar = opts.perChar;
+      ctx.font = fontSpec;
+      const charWidths = chars.map((ch) => ctx.measureText(ch).width);
+      const rawWidth = charWidths.reduce((sum, cw) => sum + cw, 0)
+        + charGap * Math.max(0, chars.length - 1);
+      const fit = rawWidth > lineMaxWidth ? lineMaxWidth / rawWidth : 1;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(fit, 1);
+      let cursor = -Math.max(rawWidth, 0) / 2;
+      chars.forEach((ch, j) => {
+        const cw = charWidths[j];
+        const style = perChar ? (perChar(ch, j, cw) || {}) : {};
+        paintLine(
+          ch,
+          cursor + cw / 2 + (style.dx || 0),
+          style.dy || 0,
+          alpha * (style.alpha == null ? 1 : style.alpha),
+          {
+            blurPx: style.blurPx || 0,
+            scale: style.scale || 1,
+            rot: style.rot || 0,
+            glowBlur: style.glowBlur || 0,
+            glowAlpha: style.glowAlpha || 0,
+            haloBlur: style.haloBlur || 0,
+            haloColor: style.haloColor || '',
+            haloAlpha: style.haloAlpha || 0,
+            textWidth: cw,
+          }
+        );
+        cursor += cw + charGap;
+      });
+      ctx.restore();
+    }
+
+    if (isMarquee) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, bodyAreaTop, w, Math.max(1, bodyBottomLimit - bodyAreaTop));
+      ctx.clip();
+    }
 
     layoutRows.forEach((row, rowIndex) => {
       if (row.visibleIndex < 0 || !row.text) return;
       const line = row.text;
       const index = row.visibleIndex;
-      const start = index * perLine;
-      const t = (time - start) / perLine;
-      let alpha = 1;
-      let reveal = line.length;
-      let dy = 0;
+      const lineStart = index * perLine;
+      const t = time - lineStart;
+      if (!isMarquee && t < 0) return;
 
-      if (effect === 'fade') {
-        if (t < 0) alpha = 0;
-        else if (t > 0.78) alpha = Math.max(0, 1 - (t - 0.78) / 0.22);
-      } else if (effect === 'typewriter') {
-        if (t < 0) alpha = 0;
-        else reveal = Math.floor(clamp(t / 0.72, 0, 1) * line.length);
-      } else if (effect === 'parallax') {
-        dy = Math.sin(time * 0.7 + index * 0.55) * 5;
+      const baseY = startY + rowIndex * lineHeight + marqueeOffset;
+      const progress = (factor) => clamp(t / Math.max(0.001, perLine * factor), 0, 1);
+      const e = easeOutCubic(progress(0.72));
+      const charCount = Math.max(1, Array.from(line).length);
+
+      let x = w / 2;
+      let y = baseY;
+      let a = 1;
+      let blurPx = 0;
+      let scale = 1;
+      let scaleX = 1;
+      let rot = 0;
+      let glowBlur = 0;
+      let glowAlpha = 0;
+      let haloBlur = 0;
+      let haloColor = '';
+      let haloAlpha = 0;
+      let shimmer = null;
+      let textToDraw = line;
+      let charOpts = null;
+      let clipMist = null;
+
+      switch (effect) {
+        case 'typewriter': {
+          const p = progress(0.72);
+          const chars = Array.from(line);
+          const count = Math.floor(chars.length * p);
+          if (count <= 0) return;
+          textToDraw = chars.slice(0, count).join('');
+          a = 0.95;
+          break;
+        }
+        case 'blurIn': {
+          blurPx = (1 - e) * 16;
+          y = baseY + (1 - e) * 6;
+          a = 0.2 + e * 0.8;
+          break;
+        }
+        case 'zoomIn': {
+          scale = 0.82 + e * 0.18;
+          a = 0.15 + e * 0.85;
+          break;
+        }
+        case 'slideLeft': {
+          x = w / 2 + (1 - e) * w * 0.12;
+          a = 0.2 + e * 0.8;
+          break;
+        }
+        case 'slideRight': {
+          x = w / 2 - (1 - e) * w * 0.12;
+          a = 0.2 + e * 0.8;
+          break;
+        }
+        case 'wave': {
+          y = baseY + Math.sin(time * 2.4 + index * 0.8) * 5 * (0.4 + e * 0.6);
+          x = w / 2 + Math.sin(time * 1.6 + index * 0.6) * 3;
+          a = 0.35 + e * 0.65;
+          break;
+        }
+        case 'glowPulse': {
+          const pulse = (Math.sin(time * 2.2 + index * 0.5) + 1) / 2;
+          glowBlur = 14 + pulse * 24;
+          glowAlpha = 0.3 + pulse * 0.4;
+          a = 0.55 + e * 0.45;
+          break;
+        }
+        case 'shakeIn': {
+          const shake = (1 - e) * 6;
+          x = w / 2 + Math.sin(time * 28 + index * 1.7) * shake;
+          y = baseY + Math.cos(time * 24 + index * 1.3) * shake * 0.4;
+          a = 0.25 + e * 0.75;
+          break;
+        }
+        case 'rotateIn': {
+          rot = (1 - e) * (-0.12 + index * 0.01);
+          scale = 0.9 + e * 0.1;
+          y = baseY + (1 - e) * 14;
+          a = 0.2 + e * 0.8;
+          break;
+        }
+        case 'marquee': {
+          y = baseY;
+          a = 1;
+          break;
+        }
+        case 'letterBloom': {
+          const charDelay = Math.min(0.03, (perLine * 0.35) / charCount);
+          const cd = Math.max(0.08, perLine * 0.45);
+          charOpts = {
+            perChar: (ch, j) => {
+              const cr = clamp((t - j * charDelay) / cd, 0, 1);
+              const ce = easeOutCubic(cr);
+              return {
+                dy: (1 - ce) * 12,
+                scale: 0.92 + ce * 0.08,
+                alpha: 0.12 + ce * 0.88,
+              };
+            },
+          };
+          a = 1;
+          break;
+        }
+        case 'tracking': {
+          const te = easeOutCubic(progress(0.9));
+          charOpts = {
+            charGap: -fontSize * 0.28 * (1 - te),
+            perChar: () => ({ alpha: 0.12 + te * 0.88 }),
+          };
+          a = 1;
+          break;
+        }
+        case 'twinkle': {
+          const te = easeOutCubic(progress(0.65));
+          glowBlur = 12;
+          glowAlpha = 0.22 * te;
+          charOpts = {
+            perChar: (ch, j) => {
+              const pulse = (Math.sin(time * 3 + j * 0.7 + index * 0.5) + 1) / 2;
+              return {
+                dy: (1 - te) * 8,
+                alpha: (0.2 + te * 0.8) * (0.7 + pulse * 0.3),
+              };
+            },
+          };
+          a = 1;
+          break;
+        }
+        case 'mistReveal': {
+          const me = easeOutCubic(progress(0.82));
+          blurPx = (1 - me) * 6;
+          clipMist = { me, clipH: lineHeight * 1.25 };
+          a = 1;
+          break;
+        }
+        case 'focusIn': {
+          const fe = easeOutCubic(progress(0.85));
+          scale = 1.12 - 0.12 * fe;
+          blurPx = (1 - fe) * 14;
+          a = 0.08 + fe * 0.92;
+          break;
+        }
+        case 'shimmer': {
+          const travel = (time * 0.28 + index * 0.12) % 1;
+          shimmer = -0.15 + travel * 1.3;
+          a = 0.25 + e * 0.75;
+          break;
+        }
+        case 'inkWash': {
+          const ie = easeOutCubic(progress(1));
+          scale = 0.9 + 0.1 * ie;
+          blurPx = (1 - ie) * 16;
+          haloBlur = (1 - ie) * 40;
+          haloColor = 'rgba(226, 210, 173, 0.8)';
+          haloAlpha = (1 - ie) * 0.65;
+          a = 0.12 + ie * 0.88;
+          break;
+        }
+        case 'breeze': {
+          const be = easeOutCubic(progress(0.65));
+          x = w / 2 + Math.sin(time * 1.1 + index * 0.7) * 10 * be;
+          y = baseY + Math.sin(time * 0.8 + index * 0.45) * 4 * be;
+          rot = Math.sin(time * 0.9 + index * 0.5) * 0.008 * be;
+          a = 0.3 + be * 0.7;
+          break;
+        }
+        case 'flicker': {
+          const fe = easeOutCubic(progress(0.7));
+          const settle = clamp((t - perLine * 0.34) / Math.max(0.001, perLine * 0.2), 0, 1);
+          let flick = 1;
+          if (settle < 1) {
+            const n = Math.sin(time * 41 + index * 2.1) * Math.sin(time * 19 + index * 1.3);
+            flick = 0.25 + 0.75 * (n * 0.5 + 0.5);
+          }
+          const pulse = (Math.sin(time * 2.4 + index * 0.6) + 1) / 2;
+          glowBlur = 12 + pulse * 16;
+          glowAlpha = 0.2 + pulse * 0.24;
+          a = (0.2 + fe * 0.8) * flick;
+          break;
+        }
+        case 'dropIn': {
+          const de = easeOutBack(progress(0.72));
+          y = baseY - (1 - de) * h * 0.14;
+          a = 0.15 + clamp(de, 0, 1) * 0.85;
+          break;
+        }
+        case 'curtain': {
+          const ce = easeOutCubic(progress(0.72));
+          scaleX = 0.05 + ce * 0.95;
+          a = 0.2 + ce * 0.8;
+          break;
+        }
+        case 'fadeUp':
+        default: {
+          y = baseY + (1 - e) * 12;
+          a = 0.25 + e * 0.75;
+          break;
+        }
       }
 
-      if (alpha <= 0 || reveal <= 0) return;
+      if (a <= 0) return;
 
-      const visibleText = line.slice(0, reveal);
-      const lineY = startY + rowIndex * lineHeight + dy;
-      const lineMaxWidth = w - 100;
-      const lineWidth = Math.min(ctx.measureText(visibleText).width, lineMaxWidth);
+      const visibleWidth = Math.min(ctx.measureText(line).width, lineMaxWidth);
 
-      ctx.globalAlpha = alpha;
-      drawTextBackdrop(ctx, w / 2, lineY, lineWidth, fontSize);
+      if (clipMist) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, baseY - clipMist.clipH / 2 + (1 - clipMist.me) * clipMist.clipH, w, Math.max(0.01, clipMist.clipH * clipMist.me));
+        ctx.clip();
+      }
 
-      if (effect === 'shimmer') {
-        const pos = ((time % 4) / 4) * w * 1.8 - w * 0.4;
-        const sheen = ctx.createLinearGradient(pos - 140, 0, pos + 140, 0);
-        sheen.addColorStop(0, 'rgba(236, 230, 218, 0.42)');
-        sheen.addColorStop(0.5, '#fff7e3');
-        sheen.addColorStop(1, 'rgba(236, 230, 218, 0.42)');
-        ctx.fillStyle = sheen;
+      ctx.save();
+      ctx.globalAlpha = clamp(a, 0, 1);
+      drawTextBackdrop(ctx, x, y, visibleWidth, fontSize);
+      ctx.restore();
+
+      if (charOpts) {
+        paintLineByChars(line, x, y, a, charOpts);
       } else {
-        ctx.fillStyle = 'rgba(244, 238, 226, 0.96)';
+        paintLine(textToDraw, x, y, a, {
+          blurPx,
+          scale,
+          scaleX,
+          rot,
+          glowBlur,
+          glowAlpha,
+          haloBlur,
+          haloColor,
+          haloAlpha,
+          shimmer,
+        });
       }
 
-      applyTextShadow(ctx, fontSize);
-      ctx.fillText(visibleText, w / 2, lineY, lineMaxWidth);
-      clearTextShadow(ctx);
-      ctx.globalAlpha = 1;
+      if (clipMist) ctx.restore();
     });
+
+    if (isMarquee) ctx.restore();
   }
 
   function startAudio() {
