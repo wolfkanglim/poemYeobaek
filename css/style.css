@@ -906,14 +906,18 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .gallery__nav { display: flex; align-items: center; gap: 8px; }
 .gallery__rail {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
   gap: 22px;
   padding: 4px 4px 20px;
 }
 .gallery__empty { grid-column: 1 / -1; }
 .poem-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  /* 카드(포트레이트)는 9:16 비율로 높이를 일정하게 제한합니다. */
   aspect-ratio: 9 / 16;
   height: auto;
   border: 1px solid var(--line);
@@ -933,7 +937,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
 }
 .poem-card__top {
-  position: absolute; top: 0; left: 0; right: 0;
+  flex: none;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 16px 18px;
   font-size: 0.7rem; color: var(--muted);
@@ -942,7 +946,12 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   font-size: 0.62rem; letter-spacing: 0.16em; color: var(--gold);
   border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 8px;
 }
-.poem-card__body { position: absolute; left: 0; right: 0; bottom: 54px; padding: 0 20px; }
+.poem-card__body {
+  min-height: 0;
+  margin-top: auto;
+  padding: 0 20px 12px;
+  overflow: hidden;
+}
 .poem-card__title {
   font-family: var(--serif); font-size: 1.35rem; font-weight: 600;
   color: var(--gold-soft); margin-bottom: 10px;
@@ -950,11 +959,10 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .poem-card__excerpt {
   font-family: var(--serif); font-size: 0.88rem; line-height: 1.8;
   color: rgba(236, 230, 218, 0.9);
-  white-space: pre-wrap; word-break: keep-all;
-  display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere;
 }
 .poem-card__foot {
-  position: absolute; left: 0; right: 0; bottom: 0;
+  flex: none;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 14px 20px;
   border-top: 1px solid var(--line);
