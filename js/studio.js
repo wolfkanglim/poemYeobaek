@@ -150,13 +150,20 @@ function fillSelect(select, presets) {
 export function initStudio({ elements, toast, getCatalog, getBody, onPublished, onReset, onNewWrite }) {
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
-    titleInput, authorInput, bodyInput, authorSaveBtn, newWriteBtn,
+    titleInput, authorInput, bodyInput, dateInput, placeInput, genreDropdown, quoteInput, authorSaveBtn, newWriteBtn,
     backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn, backgroundClearBtn,
     musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, downloadBtn, resetBtn,
   } = elements;
+
+  const genreToggle = genreDropdown ? genreDropdown.querySelector('.compose-multiselect__toggle') : null;
+  const genrePanel = genreDropdown ? genreDropdown.querySelector('.compose-multiselect__panel') : null;
+  const genreOptions = genreDropdown ? genreDropdown.querySelector('.compose-multiselect__options') : null;
+  const genreSummary = genreDropdown ? genreDropdown.querySelector('.compose-multiselect__summary') : null;
+  const genreCustomInput = genreDropdown ? genreDropdown.querySelector('#compose-genre-custom') : null;
+  const genreAddBtn = genreDropdown ? genreDropdown.querySelector('#compose-genre-add') : null;
 
   let previewPlayer = null;
   let previewTimer = null;
@@ -746,6 +753,73 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     return Number.isFinite(value) && value > 0 ? value : '';
   }
 
+  function genreCheckboxes() {
+    return genreOptions ? Array.from(genreOptions.querySelectorAll('input[type="checkbox"]')) : [];
+  }
+
+  function selectedGenres() {
+    return genreCheckboxes().filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
+  }
+
+  function updateGenreSummary() {
+    if (!genreSummary) return;
+    const selected = selectedGenres();
+    genreSummary.textContent = selected.length ? selected.join(', ') : '시의 종류를 선택하세요';
+    genreSummary.classList.toggle('is-empty', !selected.length);
+    genreSummary.title = selected.join(', ');
+  }
+
+  function addGenreOption(value, checked = true) {
+    if (!genreOptions) return null;
+    const name = String(value || '').trim();
+    if (!name) return null;
+    const existing = genreCheckboxes().find((checkbox) => checkbox.value === name);
+    if (existing) {
+      if (checked) existing.checked = true;
+      return existing;
+    }
+    const option = document.createElement('label');
+    option.className = 'compose-multiselect__option';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = name;
+    input.checked = checked;
+    const label = document.createElement('span');
+    label.textContent = name;
+    option.append(input, label);
+    genreOptions.appendChild(option);
+    return input;
+  }
+
+  function setGenres(values) {
+    const list = Array.isArray(values) ? values : (values ? [values] : []);
+    const selected = new Set(
+      list.map((value) => String(value || '').trim()).filter(Boolean),
+    );
+    selected.forEach((value) => {
+      if (!genreCheckboxes().some((checkbox) => checkbox.value === value)) addGenreOption(value, false);
+    });
+    genreCheckboxes().forEach((checkbox) => { checkbox.checked = selected.has(checkbox.value); });
+    updateGenreSummary();
+  }
+
+  function setGenrePanel(open) {
+    if (!genreToggle || !genrePanel) return;
+    genrePanel.hidden = !open;
+    genreToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  function addCustomGenre() {
+    if (!genreCustomInput) return;
+    const value = genreCustomInput.value.trim();
+    if (!value) { genreCustomInput.focus(); return; }
+    addGenreOption(value, true);
+    genreCustomInput.value = '';
+    updateGenreSummary();
+    schedulePreview();
+    genreCustomInput.focus();
+  }
+
   function readForm() {
     const manualBackground = backgroundInput.value.trim();
     const sequence = orderedBackgrounds();
@@ -771,6 +845,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       title: titleInput.value.trim() || '제목 없는 시',
       author: authorInput.value.trim(),
       body: bodyInput ? String(bodyInput.value || '') : currentBody(),
+      date: dateInput ? dateInput.value : '',
+      place: placeInput ? placeInput.value.trim() : '',
+      genres: selectedGenres(),
+      quote: quoteInput ? quoteInput.value.trim() : '',
       type: selectedType(),
       style,
     };
@@ -780,6 +858,11 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     titleInput.value = form.title || '';
     authorInput.value = form.author || loadSavedAuthor();
     if (bodyInput) bodyInput.value = String(form.body || '').trim() ? form.body : currentBody();
+    if (dateInput) dateInput.value = form.date || '';
+    if (placeInput) placeInput.value = form.place || '';
+    setGenres(form.genres);
+    if (quoteInput) quoteInput.value = form.quote || '';
+    setGenrePanel(false);
     const background = form.style?.background || '';
     const savedBackgrounds = Array.isArray(form.style?.backgrounds)
       ? form.style.backgrounds.map(String).filter(Boolean)
@@ -1354,7 +1437,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   });
 
   [
-    titleInput, authorInput, bodyInput, fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
+    titleInput, authorInput, bodyInput, dateInput, placeInput, quoteInput,
+    fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput,
     backgroundInput, musicSelect, musicInput,
   ].filter(Boolean).forEach((control) => {
@@ -1365,6 +1449,34 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     control.addEventListener('input', syncMusicLabel);
     control.addEventListener('change', syncMusicLabel);
   });
+
+  if (genreToggle && genrePanel && genreDropdown) {
+    genreToggle.addEventListener('click', () => setGenrePanel(genrePanel.hidden));
+    if (genreOptions) {
+      genreOptions.addEventListener('change', (event) => {
+        if (!event.target.matches || !event.target.matches('input[type="checkbox"]')) return;
+        updateGenreSummary();
+        schedulePreview();
+      });
+    }
+    if (genreAddBtn) genreAddBtn.addEventListener('click', addCustomGenre);
+    if (genreCustomInput) {
+      genreCustomInput.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        addCustomGenre();
+      });
+    }
+    document.addEventListener('click', (event) => {
+      if (genrePanel.hidden || genreDropdown.contains(event.target)) return;
+      setGenrePanel(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || genrePanel.hidden) return;
+      setGenrePanel(false);
+      genreToggle.focus();
+    });
+  }
 
   backgroundSelect.addEventListener('change', () => {
     backgroundInput.value = '';
@@ -1463,6 +1575,12 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     titleInput.value = '';
     authorInput.value = loadSavedAuthor();
     if (bodyInput) bodyInput.value = '';
+    if (dateInput) dateInput.value = '';
+    if (placeInput) placeInput.value = '';
+    if (quoteInput) quoteInput.value = '';
+    if (genreCustomInput) genreCustomInput.value = '';
+    setGenres([]);
+    setGenrePanel(false);
     suggestedTitle = '';
 
     backgroundInput.value = '';

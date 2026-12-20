@@ -8,9 +8,18 @@ import {
 } from './media.js';
 
 function formatDate(value) {
-  const date = new Date(value);
+  const text = String(value || '').trim();
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const date = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+/** 사용자가 입력한 날짜가 있으면 그 날짜를, 없으면 발행일을 사용합니다. */
+function dateOf(item) {
+  return formatDate(item.date) || formatDate(item.createdAt);
 }
 
 /** 카드에는 시 본문의 첫 번째 연만 담습니다. */
@@ -71,7 +80,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       badge.className = 'poem-card__badge';
       badge.textContent = item.media ? 'UPLOAD' : (item.type === 'video' ? 'VIDEO' : 'POEM');
       const date = document.createElement('span');
-      date.textContent = formatDate(item.createdAt);
+      date.textContent = dateOf(item);
       top.append(badge, date);
 
       const body = document.createElement('div');
@@ -120,7 +129,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
  */
 export function createViewer({ elements, renderComments, onCommentAdded, onDelete, toast }) {
   const {
-    dialog, close, visual, kicker, title, meta, text, sound,
+    dialog, close, visual, kicker, title, meta, info, date, place, genres, quote, sound,
     share, download, youtube, deleteBtn, mediaNote,
     commentForm, commentAuthor, commentInput, commentList, commentCount,
   } = elements;
@@ -129,13 +138,39 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
   let player = null;
 
   function metaText(item, total) {
-    const parts = [formatDate(item.createdAt)];
+    const parts = [];
     if (item.media) {
       const summary = videoSummary(item.media);
       if (summary) parts.push(summary);
     }
     parts.push(`시평 ${total}개`);
     return parts.filter(Boolean).join(' · ');
+  }
+
+  function genreList(item) {
+    const list = Array.isArray(item.genres) ? item.genres : (item.genres ? [item.genres] : []);
+    return list.map((genre) => String(genre || '').trim()).filter(Boolean);
+  }
+
+  function setGenreChips(element, values) {
+    if (!element) return false;
+    element.replaceChildren();
+    values.forEach((value) => {
+      const chip = document.createElement('span');
+      chip.className = 'poem-modal__genre';
+      chip.textContent = value;
+      element.appendChild(chip);
+    });
+    element.hidden = !values.length;
+    return values.length > 0;
+  }
+
+  function setInfoText(element, value) {
+    if (!element) return false;
+    const text = String(value || '').trim();
+    element.textContent = text;
+    element.hidden = !text;
+    return Boolean(text);
   }
 
   function toggleUploadActions(item) {
@@ -170,8 +205,14 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     title.textContent = item.title;
     kicker.textContent = item.media ? 'UPLOADED VIDEO' : (item.type === 'video' ? 'VIDEO POEM' : 'POEM CARD');
     meta.textContent = metaText(item, countItemComments(item.id));
-    text.textContent = item.body;
-    text.className = `poem-modal__text font-${item.style.font}`;
+    const hasDate = setInfoText(date, dateOf(item));
+    const hasPlace = setInfoText(place, item.place);
+    const hasGenres = setGenreChips(genres, genreList(item));
+    if (info) info.hidden = !(hasDate || hasPlace || hasGenres);
+    const quoteText = String(item.quote || '').trim();
+    quote.textContent = quoteText;
+    quote.hidden = !quoteText;
+    quote.className = `poem-modal__quote font-${item.style.font}`;
 
     player = createPlayer(visual, item, {
       muted: true,

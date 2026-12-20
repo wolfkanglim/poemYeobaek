@@ -65,12 +65,21 @@ function normalizeMedia(value) {
 function normalizeItem(item, index) {
   if (!item || typeof item !== 'object') return null;
   const media = normalizeMedia(item.media);
+  const genres = Array.from(new Set(
+    (Array.isArray(item.genres) ? item.genres : (item.genres ? [item.genres] : []))
+      .map((genre) => String(genre).trim())
+      .filter(Boolean),
+  ));
   return {
     id: String(item.id || `item-${Date.now()}-${index}`),
     type: media ? 'video' : (item.type === 'video' ? 'video' : 'card'),
     title: String(item.title || '제목 없는 시'),
     author: String(item.author || '').trim(),
     body: String(item.body ?? item.text ?? ''),
+    date: String(item.date || '').trim(),
+    place: String(item.place || '').trim(),
+    genres,
+    quote: String(item.quote || '').trim(),
     createdAt: item.createdAt || new Date().toISOString(),
     style: { ...DEFAULT_STYLE, ...(item.style || {}) },
     ...(media ? { media } : {}),
@@ -243,7 +252,18 @@ export function makeItemId() {
 
 export function loadDraft() {
   const draft = readJSON(DRAFT_KEY, null) || {};
-  return { ...DEFAULT_STYLE, title: '', author: '', body: '', type: 'video', ...draft };
+  return {
+    ...DEFAULT_STYLE,
+    title: '',
+    author: '',
+    body: '',
+    type: 'video',
+    date: '',
+    place: '',
+    genres: [],
+    quote: '',
+    ...draft,
+  };
 }
 
 export function loadSavedAuthor() {

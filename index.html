@@ -259,8 +259,52 @@
                   <span>발행할 시 본문</span>
                   <textarea id="compose-body" rows="7" spellcheck="false" placeholder="여기에 시 본문을 입력하면 미리보기와 영상에 실시간으로 반영됩니다."></textarea>
                 </label>
+                <div class="compose-field-row">
+                  <label class="compose-field">
+                    <span>시를 쓴 날짜 <span class="compose-field__optional">(선택 · 년/월/일)</span></span>
+                    <input id="compose-date" type="date" />
+                  </label>
+                  <label class="compose-field">
+                    <span>시를 쓴 곳 <span class="compose-field__optional">(선택)</span></span>
+                    <input id="compose-place" type="text" maxlength="60" placeholder="예: 서울, 바다, 고향" />
+                  </label>
+                </div>
+                <div class="compose-field">
+                  <span>시의 종류 · 구분 <span class="compose-field__optional">(여러 개 선택 가능 · 직접 입력)</span></span>
+                  <div class="compose-multiselect" id="compose-genres">
+                    <button class="compose-multiselect__toggle" id="compose-genres-toggle" type="button" aria-expanded="false" aria-controls="compose-genres-panel">
+                      <span class="compose-multiselect__summary is-empty">시의 종류를 선택하세요</span>
+                      <span class="compose-multiselect__caret" aria-hidden="true">⌄</span>
+                    </button>
+                    <div class="compose-multiselect__panel" id="compose-genres-panel" hidden>
+                      <div class="compose-multiselect__options" id="compose-genre-options" role="group" aria-label="시의 종류 선택">
+                        <label class="compose-multiselect__option"><input type="checkbox" value="서정시" /><span>서정시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="서사시" /><span>서사시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="극시" /><span>극시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="산문시" /><span>산문시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="자유시" /><span>자유시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="정형시" /><span>정형시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="시조" /><span>시조</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="민요시" /><span>민요시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="현대시" /><span>현대시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="고전시" /><span>고전시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="동시" /><span>동시</span></label>
+                        <label class="compose-multiselect__option"><input type="checkbox" value="번역시" /><span>번역시</span></label>
+                      </div>
+                      <div class="compose-multiselect__custom">
+                        <label class="sr-only" for="compose-genre-custom">시의 구분 단어 직접 입력</label>
+                        <input id="compose-genre-custom" type="text" maxlength="20" placeholder="시인님 자신만의 표현을 입력하세요" />
+                        <button class="btn btn--ghost btn--sm" id="compose-genre-add" type="button">추가</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <label class="compose-field compose-field--wide">
+                  <span>대표 문장 · 연 <span class="compose-field__optional">(선택)</span></span>
+                  <textarea id="compose-quote" rows="2" maxlength="200" spellcheck="false" placeholder="대표적인 문장이나 연을 입력하세요. 시 카드에 제목과 함께 썸내일로 사용됩니다 "></textarea>
+                </label>
                 <label class="compose-field">
-                  <span>폰트</span>
+                  <span>글꼴 font</span>
                   <select id="compose-font">
                     <option value="serif">Noto Serif KR</option>
                     <option value="sans">Noto Sans KR</option>
@@ -269,7 +313,7 @@
                   </select>
                 </label>
                 <div class="compose-field compose-field--wide">
-                  <span>폰트 크기</span>
+                  <span>글자 크기 font-size</span>
                   <div class="compose-size-row">
                     <label class="compose-size">
                       <span>제목</span>
@@ -489,8 +533,13 @@
         <div class="poem-modal__body">
           <p class="poem-modal__kicker" id="poem-modal-kicker">POEM</p>
           <h2 id="poem-modal-title">제목 없는 시</h2>
+          <div class="poem-modal__info" id="poem-modal-info">
+            <span id="poem-modal-date"></span>
+            <span id="poem-modal-place"></span>
+            <span class="poem-modal__genres" id="poem-modal-genres"></span>
+          </div>
           <p class="poem-modal__meta" id="poem-modal-meta"></p>
-          <div class="poem-modal__text" id="poem-modal-text"></div>
+          <blockquote class="poem-modal__quote" id="poem-modal-quote" hidden></blockquote>
           <div class="poem-modal__actions">
             <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
             <button class="btn btn--ghost btn--sm" id="poem-modal-share" type="button" hidden>공유</button>
