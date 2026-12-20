@@ -758,6 +758,7 @@ function init() {
     onCommentAdded: (poemId, data) => addItemComment(poemId, data),
     onDelete: requestDelete,
     toast,
+    getItems: () => state.catalog,
   });
 
   carousel = createCarousel({

@@ -53,10 +53,13 @@ function resolveFontSize(value, fallback, min = 8, max = 120) {
 const SILENT_MUSIC = new Set(['', 'none', 'off', 'silent']);
 
 const CONTROLLER_ICONS = {
+  previous: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h2.2v12H6zM18 6v12L9.2 12z" fill="currentColor"/></svg>',
+  next: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.8 6H18v12h-2.2zM6 6v12l8.8-6z" fill="currentColor"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>',
   soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   soundOff: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="currentColor"/><path d="m16 9 5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  loop: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M7 22l-4-4 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11V9a4 4 0 0 1 4-4h14M21 13v2a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   expand: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
@@ -293,18 +296,19 @@ function drawBorder(ctx, kind, width, height) {
 
 /**
  * 업로드한 동영상 파일을 <video>로 재생하고, 시 배경 음악을 함께 흘려보냅니다.
- * 동영상을 클릭하면 재생/일시정지 · 소리 on/off · 재생 위치를 담은 컨트롤러가 나타납니다.
+ * 하단 YouTube 스타일 컨트롤러에서 이전/다음·재생·소리·반복·진행/시간·확대를 제어합니다.
  */
 function createUploadedVideoPlayer(container, item, options = {}) {
   const media = item.media || {};
   const style = item.style || {};
   const video = document.createElement('video');
   video.className = 'poem-video';
-  video.loop = true;
+  let loopEnabled = options.loop !== false;
+  video.loop = loopEnabled;
   video.playsInline = true;
   video.preload = 'metadata';
   video.setAttribute('playsinline', '');
-  video.setAttribute('aria-label', `${item.title || '시'} 동영상 — 클릭하면 컨트롤러가 나타납니다`);
+  video.setAttribute('aria-label', `${item.title || '시'} 업로드 동영상`);
   if (media.thumbnail) video.poster = media.thumbnail;
   container.appendChild(video);
 
@@ -334,21 +338,37 @@ function createUploadedVideoPlayer(container, item, options = {}) {
     else if (typeof video.webkitAudioDecodedByteCount === 'number' && video.webkitAudioDecodedByteCount > 0) videoHasAudio = true;
   }
 
-  // ---- 화면 위 컨트롤러 ----------------------------------------------------
+  // ---- 화면 위 YouTube 스타일 컨트롤러 ----------------------------------------
+  const alwaysShowControls = Boolean(options.alwaysShowControls);
   const controller = document.createElement('div');
   controller.className = 'video-controller';
   controller.setAttribute('role', 'group');
   controller.setAttribute('aria-label', '동영상 컨트롤러');
 
-  const playBtn = document.createElement('button');
-  playBtn.type = 'button';
-  playBtn.className = 'video-controller__btn';
-  playBtn.dataset.action = 'play';
+  const progressWrap = document.createElement('div');
+  progressWrap.className = 'video-controller__progress';
 
-  const muteBtn = document.createElement('button');
-  muteBtn.type = 'button';
-  muteBtn.className = 'video-controller__btn';
-  muteBtn.dataset.action = 'mute';
+  const row = document.createElement('div');
+  row.className = 'video-controller__row';
+
+  function controllerButton(action, icon, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'video-controller__btn';
+    button.dataset.action = action;
+    button.innerHTML = icon;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    return button;
+  }
+
+  const prevBtn = controllerButton('previous', CONTROLLER_ICONS.previous, '이전 영상');
+  const playBtn = controllerButton('play', CONTROLLER_ICONS.play, '재생');
+  const nextBtn = controllerButton('next', CONTROLLER_ICONS.next, '다음 영상');
+  const muteBtn = controllerButton('mute', CONTROLLER_ICONS.soundOn, '소리 끄기');
+  const loopBtn = controllerButton('loop', CONTROLLER_ICONS.loop, '반복 재생');
+  prevBtn.disabled = typeof options.onPrevious !== 'function';
+  nextBtn.disabled = typeof options.onNext !== 'function';
 
   const timeEl = document.createElement('span');
   timeEl.className = 'video-controller__time';
@@ -364,22 +384,18 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   seek.disabled = true;
   seek.setAttribute('aria-label', '재생 위치');
 
-  const expandBtn = typeof options.onExpand === 'function' ? document.createElement('button') : null;
-  if (expandBtn) {
-    expandBtn.type = 'button';
-    expandBtn.className = 'video-controller__btn';
-    expandBtn.dataset.action = 'expand';
-    expandBtn.innerHTML = CONTROLLER_ICONS.expand;
-    expandBtn.setAttribute('aria-label', '시 전문 보기');
-    expandBtn.title = '시 전문 보기';
-  }
+  const expandBtn = typeof options.onExpand === 'function'
+    ? controllerButton('expand', CONTROLLER_ICONS.expand, '시 전문 보기')
+    : null;
 
-  controller.append(playBtn, muteBtn, timeEl, seek);
-  if (expandBtn) controller.appendChild(expandBtn);
+  progressWrap.append(seek, timeEl);
+  row.append(prevBtn, playBtn, nextBtn, muteBtn, loopBtn);
+  if (expandBtn) row.appendChild(expandBtn);
+  controller.append(progressWrap, row);
   container.appendChild(controller);
   container.classList.add('has-video-controller');
 
-  let controlsVisible = false;
+  let controlsVisible = alwaysShowControls;
   let seeking = false;
   let hideTimer = null;
 
@@ -392,7 +408,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
 
   function armHideTimer() {
     clearHideTimer();
-    if (!controlsVisible || destroyed || video.paused) return;
+    if (alwaysShowControls || !controlsVisible || destroyed || video.paused) return;
     hideTimer = setTimeout(() => {
       hideTimer = null;
       if (controller.matches(':hover') || controller.contains(document.activeElement)) return;
@@ -401,7 +417,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   }
 
   function setControlsVisible(next) {
-    controlsVisible = Boolean(next);
+    controlsVisible = alwaysShowControls ? true : Boolean(next);
     controller.classList.toggle('is-visible', controlsVisible);
     container.classList.toggle('is-controls-visible', controlsVisible);
     if (controlsVisible) armHideTimer();
@@ -421,6 +437,14 @@ function createUploadedVideoPlayer(container, item, options = {}) {
     muteBtn.setAttribute('aria-pressed', String(!muted));
     muteBtn.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
     muteBtn.title = muted ? '소리 켜기' : '소리 끄기';
+  }
+
+  function updateLoopButton() {
+    const label = loopEnabled ? '반복 재생 끄기' : '반복 재생 켜기';
+    loopBtn.classList.toggle('is-active', loopEnabled);
+    loopBtn.setAttribute('aria-pressed', String(loopEnabled));
+    loopBtn.setAttribute('aria-label', label);
+    loopBtn.title = label;
   }
 
   function updateTimeline() {
@@ -467,7 +491,21 @@ function createUploadedVideoPlayer(container, item, options = {}) {
 
   playBtn.addEventListener('click', togglePlayback);
 
+  prevBtn.addEventListener('click', () => {
+    if (typeof options.onPrevious === 'function') options.onPrevious();
+  });
+
+  nextBtn.addEventListener('click', () => {
+    if (typeof options.onNext === 'function') options.onNext();
+  });
+
   muteBtn.addEventListener('click', () => applyMuted(!muted));
+
+  loopBtn.addEventListener('click', () => {
+    loopEnabled = !loopEnabled;
+    video.loop = loopEnabled;
+    updateLoopButton();
+  });
 
   seek.addEventListener('input', () => {
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
@@ -489,6 +527,17 @@ function createUploadedVideoPlayer(container, item, options = {}) {
 
   video.addEventListener('click', (event) => {
     event.stopPropagation();
+    // 캐러셀처럼 클릭 시 큰 화면 팝업으로 여는 경우를 지원합니다.
+    if (typeof options.onVideoClick === 'function') {
+      setControlsVisible(false);
+      options.onVideoClick();
+      return;
+    }
+    // 컨트롤러가 항상 보이는 경우에는 YouTube처럼 화면 클릭으로 재생/일시정지를 전환합니다.
+    if (alwaysShowControls) {
+      togglePlayback();
+      return;
+    }
     setControlsVisible(!controlsVisible);
   });
 
@@ -508,6 +557,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   video.addEventListener('playing', updateAudioFlag);
   video.addEventListener('play', () => { updatePlayButton(); armHideTimer(); });
   video.addEventListener('pause', () => { updatePlayButton(); clearHideTimer(); });
+  video.addEventListener('ended', () => { updatePlayButton(); clearHideTimer(); });
   video.addEventListener('volumechange', updateMuteButton);
   video.addEventListener('canplay', () => { if (wantsPlay && !destroyed) safePlay(); });
 
@@ -520,7 +570,9 @@ function createUploadedVideoPlayer(container, item, options = {}) {
 
   updatePlayButton();
   updateMuteButton();
+  updateLoopButton();
   updateTimeline();
+  setControlsVisible(controlsVisible);
 
   return {
     canvas: video,

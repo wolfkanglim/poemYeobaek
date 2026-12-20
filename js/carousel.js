@@ -147,14 +147,18 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       frame.className = 'carousel__frame';
       const uploaded = Boolean(item.media && item.media.id);
       frame.addEventListener('click', () => {
-        // 업로드 영상은 클릭 시 내장 컨트롤러가 나타나고, 캡션·확대 버튼으로 뷰어를 엽니다.
-        if (uploaded || !slide.classList.contains('is-active')) return;
+        // 업로드 영상도 클릭하면 큰 화면(전체 화면 크기) 팝업 뷰어로 엽니다.
+        if (!slide.classList.contains('is-active')) return;
         onSelect(item);
       });
       const player = createPlayer(frame, item, {
         muted: true,
+        alwaysShowControls: uploaded,
         onMuteChange: syncSoundButton,
         onExpand: uploaded ? () => onSelect(item) : undefined,
+        onVideoClick: uploaded ? () => onSelect(item) : undefined,
+        onPrevious: uploaded && catalog.length > 1 ? () => go(-1) : undefined,
+        onNext: uploaded && catalog.length > 1 ? () => go(1) : undefined,
       });
       players.push(player);
 

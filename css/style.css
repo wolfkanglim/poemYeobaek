@@ -823,8 +823,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   top: 50%;
   left: 0;
   right: 0;
-  width: min(360px, 69.66%);
   /* width: min(616px, 69.66%); */
+  width: min(616px, 69.66%);
   aspect-ratio: 16 / 9;
   height: auto;
   margin-inline: auto;
@@ -843,9 +843,10 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 .poem-canvas, .poem-video {
-  width: 100%; height: 100%; display: block; background: #0b1019;
+  width: 100%; height: 100%; display: block; background: #000;
 }
-.poem-video { object-fit: cover; cursor: pointer; }
+/* 업로드 영상은 비율을 유지한 채 전체 화면이 보이도록 하고, 남는 영역은 검정으로 둡니다. */
+.poem-video { object-fit: contain; cursor: pointer; }
 .poem-bg-video {
   position: absolute;
   left: -9999px; top: 0;
@@ -867,8 +868,9 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 }
 .carousel__slide:not(.is-active) { pointer-events: none; }
 .carousel__slide.is-active .carousel__caption { pointer-events: auto; }
-.carousel__slide.is-active .carousel__frame { cursor: zoom-in; }
-.carousel__slide.is-active .carousel__frame.has-video-controller { cursor: default; }
+.carousel__slide.is-active .carousel__frame,
+.carousel__slide.is-active .carousel__frame.has-video-controller,
+.carousel__slide.is-active .carousel__frame .poem-video { cursor: zoom-in; }
 .carousel__frame.has-video-controller.is-controls-visible + .carousel__caption {
   opacity: 0;
   visibility: hidden;
@@ -927,21 +929,21 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 }
 .carousel__empty { display: grid; place-items: center; height: 100%; text-align: center; padding: 24px; }
 
-/* ---------------- 업로드 동영상 컨트롤러 ---------------- */
-/* 동영상을 클릭하면 아래에서 올라와 재생·소리·재생 위치를 제어합니다. */
+/* ---------------- 업로드 동영상 컨트롤러 (YouTube 스타일) ---------------- */
+/* 영상 하단에 진행·시간 바와 이전·재생·다음·소리·반복·확대 버튼을 표시합니다. */
 .video-controller {
   position: absolute;
   left: 0; right: 0; bottom: 0;
-  z-index: 6;
+  z-index: 96;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 26px 14px 12px;
-  color: var(--gold-soft);
-  background: linear-gradient(180deg, rgba(7, 10, 17, 0) 0%, rgba(7, 10, 17, 0.82) 58%, rgba(7, 10, 17, 0.96) 100%);
+  flex-direction: column;
+  gap: 2px;
+  padding: 26px 10px 8px;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.52) 36%, rgba(0, 0, 0, 0.86) 100%);
   opacity: 0;
   visibility: hidden;
-  transform: translateY(12px);
+  transform: translateY(8px);
   transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
   pointer-events: none;
 }
@@ -951,77 +953,106 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   transform: none;
   pointer-events: auto;
 }
+.video-controller__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.video-controller__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
 .video-controller__btn {
   flex: none;
   width: 34px; height: 34px;
   padding: 0;
   display: grid; place-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  background: rgba(7, 10, 17, 0.55);
-  color: var(--gold-soft);
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  transition: background 0.18s, color 0.18s, opacity 0.18s;
 }
 .video-controller__btn:hover,
 .video-controller__btn:focus-visible {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: #070a11;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
-.video-controller__btn svg { width: 17px; height: 17px; display: block; }
-.video-controller__btn.is-off { color: var(--dim); }
+.video-controller__btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.video-controller__btn:disabled { opacity: 0.3; cursor: default; pointer-events: none; }
+.video-controller__btn[data-action="expand"] { margin-left: auto; }
+.video-controller__btn svg { width: 20px; height: 20px; display: block; }
+.video-controller__btn.is-off { color: rgba(255, 255, 255, 0.62); }
 .video-controller__btn.is-off:hover,
-.video-controller__btn.is-off:focus-visible { color: #070a11; }
+.video-controller__btn.is-off:focus-visible { color: #fff; }
+.video-controller__btn.is-active { color: var(--gold); }
+.video-controller__btn.is-active:hover,
+.video-controller__btn.is-active:focus-visible { color: var(--gold-soft); }
 .video-controller__time {
   flex: none;
-  font-size: 0.7rem;
+  margin-left: 0;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
-  color: var(--muted);
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
 }
 .video-controller__seek {
   -webkit-appearance: none;
   appearance: none;
   flex: 1 1 auto;
-  min-width: 60px;
-  height: 18px;
+  width: 100%;
+  min-width: 0;
+  height: 16px;
   margin: 0;
   background: transparent;
   cursor: pointer;
 }
 .video-controller__seek::-webkit-slider-runnable-track {
-  height: 3px;
+  height: 4px;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--gold) 0%, var(--gold) var(--seek-progress, 0%), rgba(255, 255, 255, 0.22) var(--seek-progress, 0%));
+  background: linear-gradient(90deg, var(--gold) 0%, var(--gold) var(--seek-progress, 0%), rgba(255, 255, 255, 0.3) var(--seek-progress, 0%));
 }
 .video-controller__seek::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 11px; height: 11px;
+  width: 12px; height: 12px;
   margin-top: -4px;
   border: 0;
   border-radius: 50%;
-  background: var(--gold-soft);
-  box-shadow: 0 0 0 1px rgba(7, 10, 17, 0.6);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
+.video-controller:hover .video-controller__seek::-webkit-slider-thumb,
+.video-controller__seek:focus-visible::-webkit-slider-thumb,
+.video-controller__seek:active::-webkit-slider-thumb { opacity: 1; }
 .video-controller__seek::-moz-range-track {
-  height: 3px;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.3);
 }
 .video-controller__seek::-moz-range-progress {
-  height: 3px;
+  height: 4px;
   border-radius: 999px;
   background: var(--gold);
 }
 .video-controller__seek::-moz-range-thumb {
-  width: 11px; height: 11px;
+  width: 12px; height: 12px;
   border: 0;
   border-radius: 50%;
-  background: var(--gold-soft);
+  background: #fff;
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
-.video-controller__seek:disabled { opacity: 0.45; cursor: default; }
-.video-controller__seek:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+.video-controller:hover .video-controller__seek::-moz-range-thumb,
+.video-controller__seek:focus-visible::-moz-range-thumb { opacity: 1; }
+.video-controller__seek:disabled { opacity: 0.5; cursor: default; }
+.video-controller__seek:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 /* ---------------- Landscape grid — 5초 무음 썸네일 ---------------- */
 .landscape.section { padding-top: 0; }
@@ -1152,6 +1183,30 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   font-size: 0.62rem; letter-spacing: 0.16em; color: var(--gold);
   border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 8px;
 }
+/* 업로드 영상 카드: 카드 상단에 실제 영상과 하단 컨트롤러를 표시합니다. */
+.poem-card--upload {
+  background-image:
+    linear-gradient(180deg, rgba(7, 10, 17, 0.42) 0%, rgba(7, 10, 17, 0.72) 55%, rgba(7, 10, 17, 0.96) 100%),
+    var(--card-bg, linear-gradient(135deg, #182031, #0d1220));
+}
+.poem-card__media {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 140px;
+  margin: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #000;
+  overflow: hidden;
+}
+.poem-card__media .poem-video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.poem-card__media .video-controller { padding: 18px 4px 4px; gap: 0; }
+.poem-card__media .video-controller__progress { gap: 5px; padding: 0; }
+.poem-card__media .video-controller__row { gap: 0; }
+.poem-card__media .video-controller__btn { width: 26px; height: 26px; border-radius: 6px; }
+.poem-card__media .video-controller__btn svg { width: 15px; height: 15px; }
+.poem-card__media .video-controller__time { margin-left: 0; font-size: 0.6rem; }
+.poem-card--upload .poem-card__body { padding-top: 12px; }
 .poem-card__body {
   min-height: 0;
   margin-top: auto;
@@ -1337,6 +1392,43 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .poem-modal.is-video .poem-modal__close:focus-visible {
   background: var(--gold);
   color: #070a11;
+}
+
+/* 가로 영상 — YouTube 플레이어와 같은 16:9 비율·크기로 표시합니다. */
+.poem-modal.is-video.is-landscape-video {
+  width: min(1280px, calc(100vw - 24px), calc(96vh * 16 / 9 + 342px));
+  height: auto;
+  max-height: 96vh;
+  overflow: hidden;
+}
+.poem-modal.is-video.is-landscape-video .poem-modal__inner { height: auto; }
+.poem-modal.is-video.is-landscape-video .poem-modal__layout {
+  position: relative;
+  display: block;
+  height: auto;
+  min-height: 0;
+}
+.poem-modal.is-video.is-landscape-video .poem-modal__visual {
+  width: calc(100% - 340px);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+}
+.poem-modal.is-video.is-landscape-video .poem-modal__body {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 340px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 58px 26px 26px;
+}
+
+/* 세로 영상 — YouTube Shorts처럼 9:16 세로 플레이어에 맞춘 크기로 표시합니다. */
+.poem-modal.is-video.is-portrait-video {
+  width: min(1000px, calc(100vw - 24px), calc(96vh * 9 / 16 + 362px));
+  height: 96vh;
+  max-height: 96vh;
+  overflow: hidden;
 }
 
 /* ---------------- 삭제 확인 팝업 ---------------- */
@@ -1695,6 +1787,30 @@ kbd {
     grid-template-rows: 60vh minmax(0, 1fr);
   }
   .poem-modal.is-video .poem-modal__body { padding: 54px 22px 22px; }
+  .poem-modal.is-video.is-landscape-video {
+    width: calc(100vw - 24px);
+    height: auto;
+    max-height: 94vh;
+    overflow-y: auto;
+  }
+  .poem-modal.is-video.is-landscape-video .poem-modal__inner { height: auto; }
+  .poem-modal.is-video.is-landscape-video .poem-modal__layout {
+    display: block;
+    height: auto;
+  }
+  .poem-modal.is-video.is-landscape-video .poem-modal__visual {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+  .poem-modal.is-video.is-landscape-video .poem-modal__body {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    padding: 58px 22px 22px;
+  }
   .compose-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
@@ -1709,9 +1825,10 @@ kbd {
   .carousel__nav--next { right: calc(50% - 50vw + 8px); }
   .carousel__caption { padding: 14px 16px; gap: 8px; }
   .carousel__hint { display: none; }
-  .video-controller { gap: 7px; padding: 20px 10px 10px; }
+  .video-controller { padding: 22px 8px 6px; }
   .video-controller__btn { width: 30px; height: 30px; }
-  .video-controller__time { display: none; }
+  .video-controller__btn svg { width: 18px; height: 18px; }
+  .video-controller__time { font-size: 0.66rem; margin-left: 2px; }
   .showcase__foot { flex-direction: column; align-items: flex-start; }
   .gallery__rail { grid-template-columns: 1fr; gap: 16px; }
   .poem-modal { width: 100%; max-height: 92vh; border-radius: 14px; }
@@ -1721,8 +1838,29 @@ kbd {
     max-height: 94vh;
     border-radius: 12px;
   }
+  .poem-modal.is-video.is-portrait-video {
+    width: calc(100vw - 12px);
+    height: 94vh;
+    max-height: 94vh;
+  }
   .poem-modal.is-video .poem-modal__layout { grid-template-rows: 52vh minmax(0, 1fr); }
+  .poem-modal.is-video.is-landscape-video {
+    width: calc(100vw - 12px);
+    height: auto;
+    max-height: 94vh;
+    overflow-y: auto;
+  }
+  .poem-modal.is-video.is-landscape-video .poem-modal__layout { display: block; height: auto; }
+  .poem-modal.is-video.is-landscape-video .poem-modal__visual { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .poem-modal.is-video.is-landscape-video .poem-modal__body {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    padding: 56px 20px 20px;
+  }
   .poem-modal.is-video .poem-modal__close { top: 10px; right: 10px; width: 42px; height: 42px; }
+  .video-controller__progress { gap: 5px; }
   .poem-modal__body { padding: 20px; }
   .studio-lock { padding: 36px 12px; }
   .studio-lock__form { flex-direction: column; align-items: center; }

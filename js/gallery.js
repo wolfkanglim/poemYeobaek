@@ -31,8 +31,19 @@ function cardExcerptOf(item) {
 
 export function createGallery({ rail, items, onSelect, countElement }) {
   let catalog = Array.isArray(items) ? items.slice() : [];
+  const cardPlayers = [];
+
+  function navTarget(playerIndex, step) {
+    const uploaded = catalog.filter((entry) => entry && entry.media && entry.media.id);
+    if (uploaded.length < 2) return null;
+    const current = uploaded.indexOf(playerIndex);
+    if (current < 0) return null;
+    return uploaded[(current + step + uploaded.length) % uploaded.length];
+  }
 
   function build() {
+    cardPlayers.forEach((player) => player.destroy());
+    cardPlayers.length = 0;
     rail.replaceChildren();
 
     if (countElement) countElement.textContent = `시 ${catalog.length}편`;
@@ -102,7 +113,25 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       more.textContent = '시 읽기 →';
       foot.append(count, more);
 
-      card.append(top, body, foot);
+      const uploaded = Boolean(item.media && item.media.id);
+      let media = null;
+      if (uploaded) {
+        card.classList.add('poem-card--upload');
+        media = document.createElement('div');
+        media.className = 'poem-card__media';
+        const prevItem = navTarget(item, -1);
+        const nextItem = navTarget(item, 1);
+        cardPlayers.push(createPlayer(media, item, {
+          muted: true,
+          alwaysShowControls: true,
+          onVideoClick: () => onSelect(item),
+          onExpand: () => onSelect(item),
+          onPrevious: prevItem ? () => onSelect(prevItem) : undefined,
+          onNext: nextItem ? () => onSelect(nextItem) : undefined,
+        }));
+      }
+
+      card.append(top, ...(media ? [media] : []), body, foot);
 
       card.addEventListener('click', () => onSelect(item));
       card.addEventListener('keydown', (event) => {
@@ -128,7 +157,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
 /**
  * 모달 뷰어. renderComments(listEl, poemId, countEl)는 main에서 주입합니다.
  */
-export function createViewer({ elements, renderComments, onCommentAdded, onDelete, toast }) {
+export function createViewer({ elements, renderComments, onCommentAdded, onDelete, toast, getItems }) {
   const {
     dialog, close, visual, kicker, title, meta, info, date, place, genres, quote, sound,
     share, download, youtube, deleteBtn, mediaNote,
@@ -191,6 +220,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     if (player) { player.destroy(); player = null; }
     currentItem = null;
     visual.replaceChildren();
+    dialog.classList.remove('is-video', 'is-landscape-video', 'is-portrait-video');
     sound.disabled = true;
     sound.textContent = '소리 켜기';
     sound.setAttribute('aria-pressed', 'false');
@@ -199,10 +229,18 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
 
   function open(item) {
     if (!item) return;
+    const wasOpen = Boolean(dialog.open);
     cleanup();
     currentItem = item;
 
+    const uploaded = Boolean(item.media && item.media.id);
+    const media = item.media || {};
+    const portraitVideo = uploaded
+      && Number(media.width) > 0 && Number(media.height) > 0
+      && Number(media.width) < Number(media.height);
     dialog.classList.toggle('is-video', item.type === 'video');
+    dialog.classList.toggle('is-landscape-video', item.type === 'video' && !portraitVideo);
+    dialog.classList.toggle('is-portrait-video', item.type === 'video' && portraitVideo);
     title.textContent = item.title;
     kicker.textContent = item.media ? 'UPLOADED VIDEO' : (item.type === 'video' ? 'VIDEO POEM' : 'POEM CARD');
     meta.textContent = metaText(item, countItemComments(item.id));
@@ -217,12 +255,24 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     const quoteSize = Number(item.style && item.style.bodySize);
     quote.style.fontSize = Number.isFinite(quoteSize) && quoteSize > 0 ? `${quoteSize}px` : '';
 
+    // 이전/다음 버튼은 공개된 영상 목록을 순환합니다.
+    const allItems = typeof getItems === 'function' ? getItems() : [];
+    const videoItems = (Array.isArray(allItems) ? allItems : [])
+      .filter((entry) => entry && entry.type === 'video');
+    const navIndex = videoItems.findIndex((entry) => entry.id === item.id);
+    const hasNav = videoItems.length > 1 && navIndex >= 0;
+    const prevVideo = hasNav ? videoItems[(navIndex - 1 + videoItems.length) % videoItems.length] : null;
+    const nextVideo = hasNav ? videoItems[(navIndex + 1) % videoItems.length] : null;
+
     player = createPlayer(visual, item, {
       muted: true,
+      alwaysShowControls: uploaded,
       onMuteChange: (isMuted) => {
         sound.textContent = isMuted ? '소리 켜기' : '소리 끄기';
         sound.setAttribute('aria-pressed', String(!isMuted));
       },
+      onPrevious: uploaded && prevVideo ? () => open(prevVideo) : undefined,
+      onNext: uploaded && nextVideo ? () => open(nextVideo) : undefined,
     });
     player.play();
     sound.disabled = !player.hasAudio;
@@ -238,9 +288,11 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
       toast,
     });
 
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
-    close.focus();
+    if (!wasOpen) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      close.focus();
+    }
   }
 
   function closeViewer() {
