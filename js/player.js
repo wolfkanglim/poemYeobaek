@@ -540,25 +540,31 @@ export function createPlayer(container, item, options = {}) {
   let author = String(options.author || '');
 
   // 빈 줄(한 줄 이상)을 기준으로 연(stanza)을 나누고, 연이 바뀔 때 다음 배경으로 순환합니다.
+  // 빈 줄은 화면 배치에서도 한 줄 높이의 여백으로 유지합니다.
   let lines = [];
   let lineStanzas = [];
+  let layoutRows = [];
   function setBodyText(body) {
     lines = [];
     lineStanzas = [];
+    layoutRows = [];
     let stanza = 0;
     let pendingStanzaBreak = false;
     String(body || '').split(/\r?\n/).forEach((raw) => {
       const text = raw.trim();
       if (!text) {
         if (lines.length) pendingStanzaBreak = true;
+        layoutRows.push({ text: '', visibleIndex: -1 });
         return;
       }
       if (pendingStanzaBreak) {
         stanza += 1;
         pendingStanzaBreak = false;
       }
+      const visibleIndex = lines.length;
       lines.push(text);
       lineStanzas.push(stanza);
+      layoutRows.push({ text, visibleIndex });
     });
   }
   setBodyText(item.body);
@@ -832,7 +838,8 @@ export function createPlayer(container, item, options = {}) {
     const bodyAreaTop = headerBottom + margin;
     const bodyBottomLimit = h - margin;
     const availableHeight = Math.max(1, bodyBottomLimit - bodyAreaTop);
-    const naturalHeight = lines.length * requestedLineHeight;
+    const rowCount = layoutRows.length || lines.length;
+    const naturalHeight = rowCount * requestedLineHeight;
     const naturalTop = h / 2 - naturalHeight / 2;
     const needsFit = naturalTop < bodyAreaTop || naturalTop + naturalHeight > bodyBottomLimit;
 
@@ -845,7 +852,7 @@ export function createPlayer(container, item, options = {}) {
       const scale = naturalHeight > availableHeight ? availableHeight / naturalHeight : 1;
       fontSize = Math.max(4, requestedFontSize * scale);
       lineHeight = requestedLineHeight * scale;
-      const fittedHeight = lines.length * lineHeight;
+      const fittedHeight = rowCount * lineHeight;
       bodyTop = bodyAreaTop + Math.max(0, (availableHeight - fittedHeight) / 2);
     }
 
@@ -854,7 +861,10 @@ export function createPlayer(container, item, options = {}) {
 
     ctx.font = `500 ${fontSize}px ${fontFamily}`;
 
-    lines.forEach((line, index) => {
+    layoutRows.forEach((row, rowIndex) => {
+      if (row.visibleIndex < 0 || !row.text) return;
+      const line = row.text;
+      const index = row.visibleIndex;
       const start = index * perLine;
       const t = (time - start) / perLine;
       let alpha = 1;
@@ -874,7 +884,7 @@ export function createPlayer(container, item, options = {}) {
       if (alpha <= 0 || reveal <= 0) return;
 
       const visibleText = line.slice(0, reveal);
-      const lineY = startY + index * lineHeight + dy;
+      const lineY = startY + rowIndex * lineHeight + dy;
       const lineMaxWidth = w - 100;
       const lineWidth = Math.min(ctx.measureText(visibleText).width, lineMaxWidth);
 

@@ -22,21 +22,11 @@ function dateOf(item) {
   return formatDate(item.date) || formatDate(item.createdAt);
 }
 
-/** 카드에는 시 본문의 첫 번째 연만 담습니다. */
-function firstStanzaOf(body) {
-  const lines = String(body || '').replace(/\r\n?/g, '\n').split('\n');
-  const stanza = [];
-  let started = false;
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      if (started) break;
-      continue;
-    }
-    started = true;
-    stanza.push(trimmed);
-  }
-  return stanza.join('\n');
+/** 카드에는 대표 문장을 표시하고, 없으면 시 본문을 그대로 사용합니다. */
+function cardExcerptOf(item) {
+  const quote = String(item.quote || '').replace(/\r\n?/g, '\n').trim();
+  if (quote) return quote;
+  return String(item.body || '').replace(/\r\n?/g, '\n') || (item.media ? '업로드한 동영상' : '');
 }
 
 export function createGallery({ rail, items, onSelect, countElement }) {
@@ -90,7 +80,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       title.textContent = item.title;
       const excerpt = document.createElement('p');
       excerpt.className = 'poem-card__excerpt';
-      excerpt.textContent = firstStanzaOf(item.body) || (item.media ? '업로드한 동영상' : '');
+      excerpt.textContent = cardExcerptOf(item);
       body.append(title, excerpt);
 
       const foot = document.createElement('div');
