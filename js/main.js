@@ -774,6 +774,19 @@ function init() {
 
   initFx();
   initCatalog();
+
+  // hero 시인 프로필의 한 줄 표현은 브라우저에 저장해 새로고침 후에도 유지합니다.
+  const profileInput = $('poet-profile-input');
+  if (profileInput) {
+    const PROFILE_LINE_KEY = 'yeobaek.profile.line.v1';
+    try {
+      const savedLine = localStorage.getItem(PROFILE_LINE_KEY);
+      if (savedLine !== null) profileInput.value = savedLine;
+    } catch { /* 저장소를 쓸 수 없으면 기본 문구를 유지합니다. */ }
+    profileInput.addEventListener('input', () => {
+      try { localStorage.setItem(PROFILE_LINE_KEY, profileInput.value); } catch { /* noop */ }
+    });
+  }
 }
 
 init();

@@ -189,7 +189,114 @@ code {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(ellipse 60% 55% at 50% 48%, transparent 10%, rgba(7, 10, 17, 0.55) 75%, var(--bg) 100%);
 }
-.hero__inner { position: relative; z-index: 2; }
+.hero__inner {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 72px);
+}
+.hero__content { min-width: 0; }
+
+/* Hero 시인 프로필 */
+.poet-profile {
+  position: relative;
+  justify-self: end;
+  width: min(100%, 380px);
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  overflow: hidden;
+}
+.poet-profile::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(226, 210, 173, 0.65), transparent);
+}
+.poet-profile > * { position: relative; z-index: 1; }
+.poet-profile__head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.poet-profile__photo-wrap {
+  flex: none;
+  width: 104px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.poet-profile__photo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: 50% 18%;
+  border-radius: 12px;
+}
+.poet-profile__identity { flex: 1; min-width: 0; text-align: right; }
+.poet-profile__kicker {
+  font-size: 0.62rem;
+  letter-spacing: 0.28em;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.poet-profile__name {
+  font-family: var(--serif);
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+.poet-profile__role {
+  margin-top: 6px;
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.poet-profile__year {
+  margin-top: 4px;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.poet-profile__expression { display: block; }
+.poet-profile__input {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid rgba(201, 173, 114, 0.38);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gold-soft);
+  font-family: var(--serif);
+  font-size: 0.98rem;
+  line-height: 1.75;
+  word-break: keep-all;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.poet-profile__input::placeholder { color: var(--dim); }
+.poet-profile__input:focus { border-color: var(--gold); }
+@media (max-width: 960px) {
+  .hero__inner { grid-template-columns: 1fr; gap: 40px; }
+  .poet-profile { justify-self: start; width: min(100%, 460px); }
+}
+@media (max-width: 640px) {
+  .poet-profile { width: 100%; padding: 20px; }
+  .poet-profile__photo-wrap { width: 84px; }
+  .poet-profile__name { font-size: 1.45rem; }
+}
 .eyebrow {
   display: flex; align-items: center; gap: 12px;
   font-size: 0.7rem; letter-spacing: 0.28em; color: var(--gold);

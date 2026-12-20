@@ -49,17 +49,52 @@
       <div class="hero__canvas" id="hero-canvas" aria-hidden="true"></div>
       <div class="hero__glow" aria-hidden="true"></div>
       <div class="container hero__inner">
-        <p class="eyebrow"><span class="eyebrow__line"></span> A SPACE FOR POEMS</p>
-        <h1>시를 쓰면<br /><em>별이 됩니다.</em></h1>
-        <p class="hero__lead">
-          한 줌의 시, 단어가 흩어져 별이 되고, 다시 하나의 시가 됩니다<div class=""></div><br class="desktop-only" />
-          시가 흐르는 영상과 카드를 감상하고, 시평을 나눠 보세요.
-        </p>
-        <div class="hero__actions">
-          <a class="btn btn--primary btn--lg" href="#showcase">작품 보기 <span aria-hidden="true">→</span></a>
-          <a class="btn btn--ghost btn--lg" href="#library">보관함 보기</a>
+        <div class="hero__content">
+          <p class="eyebrow"><span class="eyebrow__line"></span> A SPACE FOR POEMS</p>
+          <h1>시를 쓰면<br /><em>별이 됩니다.</em></h1>
+          <p class="hero__lead">
+            한 줌의 시, 단어가 흩어져 별이 되고, 다시 하나의 시가 됩니다<div class=""></div><br class="desktop-only" />
+            시가 흐르는 영상과 카드를 감상하고, 시평을 나눠 보세요.
+          </p>
+          <div class="hero__actions">
+            <a class="btn btn--primary btn--lg" href="#showcase">작품 보기 <span aria-hidden="true">→</span></a>
+            <a class="btn btn--ghost btn--lg" href="#library">보관함 보기</a>
+          </div>
+          <p class="hero__hint"><span aria-hidden="true">✧</span> 마우스를 움직이면 단어들이 반응합니다</p>
         </div>
-        <p class="hero__hint"><span aria-hidden="true">✧</span> 마우스를 움직이면 단어들이 반응합니다</p>
+
+        <aside class="hero__profile poet-profile" aria-label="시인 프로필">
+          <div class="poet-profile__head">
+            <figure class="poet-profile__photo-wrap">
+              <img
+                class="poet-profile__photo"
+                src="./images/wolf-avatar3.jpeg"
+                alt="시인 데이비드 프로필 사진"
+                width="120"
+                height="120"
+                loading="eager"
+                decoding="async"
+              />
+            </figure>
+            <div class="poet-profile__identity">
+              <p class="poet-profile__kicker">POET</p>
+              <h2 class="poet-profile__name">데이비드</h2>
+              <p class="poet-profile__role">시인 · 여백</p>
+              <p class="poet-profile__year">1967</p>
+            </div>
+          </div>
+
+          <label class="poet-profile__expression">
+            <span class="sr-only">시인 한 줄 표현</span>
+            <textarea
+              class="poet-profile__input"
+              id="poet-profile-input"
+              rows="3"
+              maxlength="160"
+              placeholder="한 줄 표현을 적어 주세요."
+            >시는 여백에서 별이 된다.</textarea>
+          </label>
+        </aside>
       </div>
       <a class="scroll-cue" href="#write" aria-label="시 스투디오로 이동"><span aria-hidden="true">↓ 스큐디오 바로가기</span></a>
     </section>
