@@ -649,7 +649,66 @@ function initSettings() {
   dom.modelSelect.value = settings.model;
 }
 
+/** hero 소개 문단을 글자 단위로 나누어 타이핑처럼 순서대로 나타나게 합니다. */
+function initHeroTyping() {
+  const lead = document.querySelector('.hero__lead');
+  if (!lead) return;
+
+  const walker = document.createTreeWalker(lead, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+  let charIndex = 0;
+  textNodes.forEach((node) => {
+    // HTML 들여쓰기로 생긴 앞뒤 공백은 타이핑 순서에서 제외합니다.
+    const text = (node.nodeValue || '').replace(/^\s+|\s+$/g, '');
+    if (!text) {
+      node.nodeValue = '';
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const ch of text) {
+      const span = document.createElement('span');
+      span.className = 'hero-char';
+      span.style.setProperty('--char-index', String(charIndex));
+      span.textContent = ch;
+      fragment.appendChild(span);
+      charIndex += 1;
+    }
+    node.parentNode.replaceChild(fragment, node);
+  });
+
+  if (!charIndex) return;
+
+  const cursor = document.createElement('span');
+  cursor.className = 'hero-typing-cursor';
+  cursor.setAttribute('aria-hidden', 'true');
+  cursor.style.animationDelay = `calc(0.75s + ${charIndex} * 14ms)`;
+  lead.appendChild(cursor);
+
+  const hero = lead.closest('.hero');
+  if (!hero) return;
+
+  const reduceMotion = window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function playHeroAnimation() {
+    if (reduceMotion) {
+      hero.classList.remove('is-animating');
+      return;
+    }
+    // 클래스를 지웠다가 강제로 레이아웃을 다시 계산해 CSS 애니메이션을 처음부터 재생합니다.
+    hero.classList.remove('is-animating');
+    void hero.offsetWidth;
+    hero.classList.add('is-animating');
+  }
+
+  playHeroAnimation();
+  hero.addEventListener('mouseenter', playHeroAnimation);
+}
+
 function init() {
+  initHeroTyping();
   initSettings();
   initUploadMusic();
 

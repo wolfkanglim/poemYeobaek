@@ -302,7 +302,10 @@ code {
   font-size: 0.7rem; letter-spacing: 0.28em; color: var(--gold);
   margin-bottom: 26px;
 }
-.eyebrow__line { width: 36px; height: 1px; background: var(--gold); opacity: 0.7; }
+.eyebrow__line {
+  width: 36px; height: 1px; background: var(--gold); opacity: 0.7;
+  transform-origin: left center;
+}
 .hero h1 {
   font-family: var(--serif);
   font-size: clamp(3rem, 8vw, 6.6rem);
@@ -311,9 +314,14 @@ code {
   letter-spacing: -0.045em;
   text-shadow: 0 12px 50px rgba(0, 0, 0, 0.5);
 }
+.hero-title-line {
+  display: block;
+  transform-origin: left center;
+}
 .hero h1 em {
   font-style: normal;
   background: linear-gradient(100deg, #f1e4c6 10%, var(--gold) 55%, #a9c4dc 100%);
+  background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -325,9 +333,75 @@ code {
   font-size: clamp(0.95rem, 1.6vw, 1.08rem);
   line-height: 1.95;
 }
+.hero__lead .hero-char { opacity: 0; }
+.hero-typing-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--gold);
+  opacity: 0;
+}
 .hero__actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 38px; }
 .hero__hint { margin-top: 34px; font-size: 0.75rem; color: var(--dim); }
 .hero__hint span { color: var(--gold); margin-right: 6px; }
+
+/* hero 애니메이션 — 전체 약 3초, 위에서 아래로 시간차를 두고 등장합니다. */
+.hero.is-animating .eyebrow { animation: heroEyebrowIn 0.8s ease 0.05s both; }
+.hero.is-animating .eyebrow__line { animation: heroLineGrow 0.8s ease 0.2s both; }
+.hero.is-animating .hero-title-line { animation: heroZoomIn 1.05s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.hero.is-animating .hero-title-line:nth-child(1) { animation-delay: 0.15s; }
+.hero.is-animating .hero-title-line:nth-child(2) { animation-delay: 0.45s; }
+.hero.is-animating .hero h1 em { animation: heroGradientShift 7s ease-in-out 1.2s infinite; }
+.hero.is-animating .hero__lead .hero-char {
+  animation: heroCharIn 0.24s ease both;
+  animation-delay: calc(0.75s + var(--char-index, 0) * 14ms);
+}
+.hero.is-animating .hero-typing-cursor { animation: heroCursorBlink 0.6s linear 2 forwards; }
+.hero.is-animating .hero__actions {
+  animation: heroRiseIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 1.85s both;
+}
+.hero.is-animating .hero__hint { animation: heroFadeIn 0.65s ease 2.25s both; }
+.hero.is-animating .poet-profile {
+  animation: heroProfileIn 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.95s both;
+}
+@keyframes heroEyebrowIn {
+  from { opacity: 0; letter-spacing: 0.46em; }
+  to { opacity: 1; letter-spacing: 0.28em; }
+}
+@keyframes heroLineGrow {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 0.7; }
+}
+@keyframes heroZoomIn {
+  from { opacity: 0; transform: scale(0.84) translateY(18px); filter: blur(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+}
+@keyframes heroGradientShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes heroCharIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes heroCursorBlink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}
+@keyframes heroRiseIn {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes heroProfileIn {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes heroFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .scroll-cue {
   position: absolute;
   top: 26px; right: 10%;
@@ -698,6 +772,16 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  .eyebrow,
+  .eyebrow__line,
+  .hero-title-line,
+  .hero__lead .hero-char,
+  .hero__actions,
+  .hero__hint,
+  .poet-profile { animation-delay: 0s !important; }
+  .hero.is-animating .hero h1 em { animation: none !important; }
+  .hero__lead .hero-char { opacity: 1 !important; }
+  .hero-typing-cursor { display: none !important; }
 }
 
 /* ============================================================
