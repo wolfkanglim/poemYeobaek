@@ -64,9 +64,11 @@ function normalizeEffect(value) {
   return EFFECT_ALIASES[name] || name;
 }
 
+const VALID_ALIGNS = new Set(['left', 'center', 'right', 'justify', 'pre']);
+
 function normalizeAlign(value) {
   const name = String(value || '').trim();
-  return name === 'left' || name === 'right' ? name : 'center';
+  return VALID_ALIGNS.has(name) ? name : 'center';
 }
 
 function resolveFontSize(value, fallback, min = 8, max = 120) {
@@ -319,50 +321,9 @@ function drawBorder(ctx, kind, width, height) {
 }
 
 /**
- * 업로드한 동영상 파일을 <video>로 재생하고, 시 배경 음악을 함께 흘려보냅니다.
- * 하단 YouTube 스타일 컨트롤러에서 이전/다음·재생·소리·반복·진행/시간·확대를 제어합니다.
+ * 영상/캔버스 바로 아래에 표시되는 공통 플레이어 컨트롤러를 생성·부착합니다.
  */
-function createUploadedVideoPlayer(container, item, options = {}) {
-  const media = item.media || {};
-  const style = item.style || {};
-  const video = document.createElement('video');
-  video.className = 'poem-video';
-  let loopEnabled = options.loop !== false;
-  video.loop = loopEnabled;
-  video.playsInline = true;
-  video.preload = 'metadata';
-  video.setAttribute('playsinline', '');
-  video.setAttribute('aria-label', `${item.title || '시'} 업로드 동영상`);
-  if (media.thumbnail) video.poster = media.thumbnail;
-  container.appendChild(video);
-
-  // 업로드 시 확인한 오디오 트랙 정보를 우선 사용하고, 영상 소리가 있으면 음악을 살짝 낮춥니다.
-  let videoHasAudio = media.hasAudio !== false;
-  let muted = options.muted !== false;
-  video.muted = muted;
-  const music = createMusic(style, { volume: videoHasAudio ? 0.24 : 0.35 });
-
-  let wantsPlay = false;
-  let destroyed = false;
-
-  function safePlay() {
-    try {
-      const result = video.play();
-      if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
-    } catch { /* 재생할 수 없는 상태는 무시 */ }
-  }
-
-  function startMusic() {
-    if (!muted && music.hasMusic) music.start();
-  }
-
-  function updateAudioFlag() {
-    if (typeof video.mozHasAudio === 'boolean') videoHasAudio = video.mozHasAudio;
-    else if (video.audioTracks && typeof video.audioTracks.length === 'number') videoHasAudio = video.audioTracks.length > 0;
-    else if (typeof video.webkitAudioDecodedByteCount === 'number' && video.webkitAudioDecodedByteCount > 0) videoHasAudio = true;
-  }
-
-  // ---- 화면 위 YouTube 스타일 컨트롤러 ----------------------------------------
+function attachVideoController(container, options = {}, adapter = {}) {
   const alwaysShowControls = Boolean(options.alwaysShowControls);
   const controller = document.createElement('div');
   controller.className = 'video-controller';
@@ -422,6 +383,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   let controlsVisible = alwaysShowControls;
   let seeking = false;
   let hideTimer = null;
+  let destroyed = false;
 
   function clearHideTimer() {
     if (hideTimer) {
@@ -432,7 +394,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
 
   function armHideTimer() {
     clearHideTimer();
-    if (alwaysShowControls || !controlsVisible || destroyed || video.paused) return;
+    if (alwaysShowControls || !controlsVisible || destroyed || !adapter.isPlaying()) return;
     hideTimer = setTimeout(() => {
       hideTimer = null;
       if (controller.matches(':hover') || controller.contains(document.activeElement)) return;
@@ -449,36 +411,175 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   }
 
   function updatePlayButton() {
-    const playing = !video.paused && !video.ended;
+    const playing = Boolean(adapter.isPlaying());
     playBtn.innerHTML = playing ? CONTROLLER_ICONS.pause : CONTROLLER_ICONS.play;
     playBtn.setAttribute('aria-label', playing ? '일시정지' : '재생');
     playBtn.title = playing ? '일시정지' : '재생';
   }
 
   function updateMuteButton() {
-    muteBtn.innerHTML = muted ? CONTROLLER_ICONS.soundOff : CONTROLLER_ICONS.soundOn;
-    muteBtn.classList.toggle('is-off', muted);
-    muteBtn.setAttribute('aria-pressed', String(!muted));
-    muteBtn.setAttribute('aria-label', muted ? '소리 켜기' : '소리 끄기');
-    muteBtn.title = muted ? '소리 켜기' : '소리 끄기';
+    const isMuted = Boolean(adapter.isMuted());
+    muteBtn.innerHTML = isMuted ? CONTROLLER_ICONS.soundOff : CONTROLLER_ICONS.soundOn;
+    muteBtn.classList.toggle('is-off', isMuted);
+    muteBtn.setAttribute('aria-pressed', String(!isMuted));
+    muteBtn.setAttribute('aria-label', isMuted ? '소리 켜기' : '소리 끄기');
+    muteBtn.title = isMuted ? '소리 켜기' : '소리 끄기';
   }
 
   function updateLoopButton() {
-    const label = loopEnabled ? '반복 재생 끄기' : '반복 재생 켜기';
-    loopBtn.classList.toggle('is-active', loopEnabled);
-    loopBtn.setAttribute('aria-pressed', String(loopEnabled));
+    const isLoop = Boolean(adapter.isLoop());
+    const label = isLoop ? '반복 재생 끄기' : '반복 재생 켜기';
+    loopBtn.classList.toggle('is-active', isLoop);
+    loopBtn.setAttribute('aria-pressed', String(isLoop));
     loopBtn.setAttribute('aria-label', label);
     loopBtn.title = label;
   }
 
   function updateTimeline() {
-    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-    const progress = duration ? clamp((video.currentTime / duration) * 100, 0, 100) : 0;
+    const rawDuration = Number(adapter.getDuration());
+    const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0;
+    const rawTime = Number(adapter.getTime());
+    const current = Number.isFinite(rawTime) && rawTime > 0 ? rawTime : 0;
+    const progress = duration ? clamp((current / duration) * 100, 0, 100) : 0;
     if (!seeking) seek.value = String(progress);
     seek.style.setProperty('--seek-progress', `${progress.toFixed(2)}%`);
     seek.disabled = !duration;
-    timeEl.textContent = `${formatClock(video.currentTime)} / ${formatClock(duration)}`;
+    timeEl.textContent = `${formatClock(current)} / ${formatClock(duration)}`;
   }
+
+  // 컨트롤러 조작은 영상 클릭과 캐러셀 키보드 이동으로 번지지 않게 막습니다.
+  ['click', 'dblclick', 'pointerdown', 'keydown'].forEach((type) => {
+    controller.addEventListener(type, (event) => event.stopPropagation());
+  });
+
+  playBtn.addEventListener('click', () => {
+    adapter.onTogglePlay();
+    updatePlayButton();
+    armHideTimer();
+  });
+
+  prevBtn.addEventListener('click', () => {
+    if (typeof options.onPrevious === 'function') options.onPrevious();
+  });
+
+  nextBtn.addEventListener('click', () => {
+    if (typeof options.onNext === 'function') options.onNext();
+  });
+
+  muteBtn.addEventListener('click', () => {
+    adapter.onToggleMute();
+    updateMuteButton();
+  });
+
+  loopBtn.addEventListener('click', () => {
+    adapter.onToggleLoop();
+    updateLoopButton();
+  });
+
+  seek.addEventListener('input', () => {
+    const rawDuration = Number(adapter.getDuration());
+    const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0;
+    if (!duration) return;
+    adapter.onSeek((Number(seek.value) / 100) * duration);
+    updateTimeline();
+  });
+  seek.addEventListener('pointerdown', () => { seeking = true; });
+  ['pointerup', 'pointercancel', 'change'].forEach((type) => {
+    seek.addEventListener(type, () => { seeking = false; });
+  });
+
+  if (expandBtn) {
+    expandBtn.addEventListener('click', () => {
+      if (!alwaysShowControls) setControlsVisible(false);
+      options.onExpand();
+    });
+  }
+
+  const onPointerMove = () => { if (controlsVisible) armHideTimer(); };
+  container.addEventListener('pointermove', onPointerMove);
+
+  controller.addEventListener('pointerenter', clearHideTimer);
+  controller.addEventListener('pointerleave', armHideTimer);
+  controller.addEventListener('focusin', clearHideTimer);
+  controller.addEventListener('focusout', (event) => {
+    if (!controller.contains(event.relatedTarget)) armHideTimer();
+  });
+
+  updatePlayButton();
+  updateMuteButton();
+  updateLoopButton();
+  updateTimeline();
+  setControlsVisible(controlsVisible);
+
+  return {
+    element: controller,
+    get visible() { return controlsVisible; },
+    show() { setControlsVisible(true); },
+    hide() { setControlsVisible(false); },
+    armHideTimer,
+    clearHideTimer,
+    updatePlayButton,
+    updateMuteButton,
+    updateLoopButton,
+    updateTimeline,
+    destroy() {
+      destroyed = true;
+      clearHideTimer();
+      container.removeEventListener('pointermove', onPointerMove);
+      controller.remove();
+      container.classList.remove('has-video-controller', 'is-controls-visible');
+    },
+  };
+}
+
+/**
+ * 업로드한 동영상 파일을 <video>로 재생하고, 시 배경 음악을 함께 흘려보냅니다.
+ * 영상 바로 아래 컨트롤러에서 이전/다음·재생·소리·반복·진행/시간·확대를 제어합니다.
+ */
+function createUploadedVideoPlayer(container, item, options = {}) {
+  const media = item.media || {};
+  const style = item.style || {};
+  const stage = document.createElement('div');
+  stage.className = 'poem-player-stage';
+  const video = document.createElement('video');
+  video.className = 'poem-video';
+  let loopEnabled = options.loop !== false;
+  video.loop = loopEnabled;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.setAttribute('playsinline', '');
+  video.setAttribute('aria-label', `${item.title || '시'} 업로드 동영상`);
+  if (media.thumbnail) video.poster = media.thumbnail;
+  stage.appendChild(video);
+  container.appendChild(stage);
+
+  // 업로드 시 확인한 오디오 트랙 정보를 우선 사용하고, 영상 소리가 있으면 음악을 살짝 낮춥니다.
+  let videoHasAudio = media.hasAudio !== false;
+  let muted = options.muted !== false;
+  video.muted = muted;
+  const music = createMusic(style, { volume: videoHasAudio ? 0.24 : 0.35 });
+
+  let wantsPlay = false;
+  let destroyed = false;
+
+  function safePlay() {
+    try {
+      const result = video.play();
+      if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+    } catch { /* 재생할 수 없는 상태는 무시 */ }
+  }
+
+  function startMusic() {
+    if (!muted && music.hasMusic) music.start();
+  }
+
+  function updateAudioFlag() {
+    if (typeof video.mozHasAudio === 'boolean') videoHasAudio = video.mozHasAudio;
+    else if (video.audioTracks && typeof video.audioTracks.length === 'number') videoHasAudio = video.audioTracks.length > 0;
+    else if (typeof video.webkitAudioDecodedByteCount === 'number' && video.webkitAudioDecodedByteCount > 0) videoHasAudio = true;
+  }
+
+  const alwaysShowControls = Boolean(options.alwaysShowControls);
 
   function applyMuted(value, notify = true) {
     const next = Boolean(value);
@@ -490,7 +591,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
       startMusic();
       if (wantsPlay) safePlay();
     }
-    updateMuteButton();
+    controller.updateMuteButton();
     if (changed && notify && typeof options.onMuteChange === 'function') options.onMuteChange(muted);
     return muted;
   }
@@ -505,55 +606,28 @@ function createUploadedVideoPlayer(container, item, options = {}) {
       video.pause();
       music.stop();
     }
-    armHideTimer();
   }
 
-  // 컨트롤러 조작은 동영상 클릭(컨트롤러 토글)과 캐러셀 키보드 이동으로 번지지 않게 막습니다.
-  ['click', 'dblclick', 'pointerdown', 'keydown'].forEach((type) => {
-    controller.addEventListener(type, (event) => event.stopPropagation());
+  const controller = attachVideoController(container, options, {
+    isPlaying: () => !video.paused && !video.ended,
+    isMuted: () => muted,
+    isLoop: () => loopEnabled,
+    getTime: () => video.currentTime,
+    getDuration: () => video.duration,
+    onTogglePlay: togglePlayback,
+    onToggleMute: () => applyMuted(!muted),
+    onToggleLoop: () => {
+      loopEnabled = !loopEnabled;
+      video.loop = loopEnabled;
+    },
+    onSeek: (time) => { video.currentTime = time; },
   });
-
-  playBtn.addEventListener('click', togglePlayback);
-
-  prevBtn.addEventListener('click', () => {
-    if (typeof options.onPrevious === 'function') options.onPrevious();
-  });
-
-  nextBtn.addEventListener('click', () => {
-    if (typeof options.onNext === 'function') options.onNext();
-  });
-
-  muteBtn.addEventListener('click', () => applyMuted(!muted));
-
-  loopBtn.addEventListener('click', () => {
-    loopEnabled = !loopEnabled;
-    video.loop = loopEnabled;
-    updateLoopButton();
-  });
-
-  seek.addEventListener('input', () => {
-    const duration = Number.isFinite(video.duration) ? video.duration : 0;
-    if (!duration) return;
-    video.currentTime = (Number(seek.value) / 100) * duration;
-    updateTimeline();
-  });
-  seek.addEventListener('pointerdown', () => { seeking = true; });
-  ['pointerup', 'pointercancel', 'change'].forEach((type) => {
-    seek.addEventListener(type, () => { seeking = false; });
-  });
-
-  if (expandBtn) {
-    expandBtn.addEventListener('click', () => {
-      setControlsVisible(false);
-      options.onExpand();
-    });
-  }
 
   video.addEventListener('click', (event) => {
     event.stopPropagation();
     // 캐러셀처럼 클릭 시 큰 화면 팝업으로 여는 경우를 지원합니다.
     if (typeof options.onVideoClick === 'function') {
-      setControlsVisible(false);
+      if (!alwaysShowControls) controller.hide();
       options.onVideoClick();
       return;
     }
@@ -562,41 +636,26 @@ function createUploadedVideoPlayer(container, item, options = {}) {
       togglePlayback();
       return;
     }
-    setControlsVisible(!controlsVisible);
+    if (controller.visible) controller.hide();
+    else controller.show();
   });
 
-  const onPointerMove = () => { if (controlsVisible) armHideTimer(); };
-  container.addEventListener('pointermove', onPointerMove);
-
-  controller.addEventListener('pointerenter', clearHideTimer);
-  controller.addEventListener('pointerleave', armHideTimer);
-  controller.addEventListener('focusin', clearHideTimer);
-  controller.addEventListener('focusout', (event) => {
-    if (!controller.contains(event.relatedTarget)) armHideTimer();
-  });
-
-  video.addEventListener('loadedmetadata', () => { updateAudioFlag(); updateTimeline(); });
-  video.addEventListener('durationchange', updateTimeline);
-  video.addEventListener('timeupdate', updateTimeline);
+  video.addEventListener('loadedmetadata', () => { updateAudioFlag(); controller.updateTimeline(); });
+  video.addEventListener('durationchange', controller.updateTimeline);
+  video.addEventListener('timeupdate', controller.updateTimeline);
   video.addEventListener('playing', updateAudioFlag);
-  video.addEventListener('play', () => { updatePlayButton(); armHideTimer(); });
-  video.addEventListener('pause', () => { updatePlayButton(); clearHideTimer(); });
-  video.addEventListener('ended', () => { updatePlayButton(); clearHideTimer(); });
-  video.addEventListener('volumechange', updateMuteButton);
+  video.addEventListener('play', () => { controller.updatePlayButton(); controller.armHideTimer(); });
+  video.addEventListener('pause', () => { controller.updatePlayButton(); controller.clearHideTimer(); });
+  video.addEventListener('ended', () => { controller.updatePlayButton(); controller.clearHideTimer(); });
+  video.addEventListener('volumechange', controller.updateMuteButton);
   video.addEventListener('canplay', () => { if (wantsPlay && !destroyed) safePlay(); });
 
   getVideoUrl(media.id).then((url) => {
     if (!url || destroyed) return;
     video.src = url;
     if (wantsPlay) safePlay();
-    updateTimeline();
+    controller.updateTimeline();
   }).catch(() => { /* 저장된 파일을 읽지 못하면 포스터만 표시합니다. */ });
-
-  updatePlayButton();
-  updateMuteButton();
-  updateLoopButton();
-  updateTimeline();
-  setControlsVisible(controlsVisible);
 
   return {
     canvas: video,
@@ -611,23 +670,21 @@ function createUploadedVideoPlayer(container, item, options = {}) {
       music.stop();
     },
     setMuted(value) { return applyMuted(value); },
-    showControls() { setControlsVisible(true); },
-    hideControls() { setControlsVisible(false); },
+    showControls() { controller.show(); },
+    hideControls() { controller.hide(); },
     get muted() { return muted; },
     get hasAudio() { return music.hasMusic || videoHasAudio; },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       wantsPlay = false;
-      clearHideTimer();
-      container.removeEventListener('pointermove', onPointerMove);
       video.pause();
       music.stop();
       video.removeAttribute('src');
       try { video.load(); } catch { /* noop */ }
-      controller.remove();
+      controller.destroy();
       video.remove();
-      container.classList.remove('has-video-controller', 'is-controls-visible');
+      stage.remove();
     },
   };
 }
@@ -657,11 +714,12 @@ export function createPlayer(container, item, options = {}) {
     lines = [];
     lineStanzas = [];
     layoutRows = [];
+    const preserveWhitespace = textAlign === 'pre';
     let stanza = 0;
     let pendingStanzaBreak = false;
     String(body || '').split(/\r?\n/).forEach((raw) => {
-      const text = raw.trim();
-      if (!text) {
+      const normalized = preserveWhitespace ? raw.replace(/\t/g, '    ') : raw.trim();
+      if (!normalized.trim()) {
         if (lines.length) pendingStanzaBreak = true;
         layoutRows.push({ text: '', visibleIndex: -1 });
         return;
@@ -671,9 +729,9 @@ export function createPlayer(container, item, options = {}) {
         pendingStanzaBreak = false;
       }
       const visibleIndex = lines.length;
-      lines.push(text);
+      lines.push(normalized);
       lineStanzas.push(stanza);
-      layoutRows.push({ text, visibleIndex });
+      layoutRows.push({ text: normalized, visibleIndex });
     });
   }
   setBodyText(item.body);
@@ -684,11 +742,19 @@ export function createPlayer(container, item, options = {}) {
   const fallbackBackground = String(style.background || '').trim();
   if (!backgroundSources.length && fallbackBackground) backgroundSources.push(fallbackBackground);
 
+  const showControls = Boolean(options.showControls);
+  const stage = showControls ? document.createElement('div') : null;
+  if (stage) {
+    stage.className = 'poem-player-stage';
+    container.appendChild(stage);
+  }
+  const canvasHost = stage || container;
+
   const canvas = document.createElement('canvas');
   canvas.className = 'poem-canvas';
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', `${title} 시 영상`);
-  container.appendChild(canvas);
+  canvasHost.appendChild(canvas);
   const ctx = canvas.getContext('2d');
 
   let cssWidth = 1;
@@ -703,6 +769,7 @@ export function createPlayer(container, item, options = {}) {
   let observer = null;
   let resizeHandler = null;
   let destroyed = false;
+  let controller = null;
 
   const backgroundMedia = new Array(backgroundSources.length).fill(null);
   const backgroundVideos = new Map();
@@ -825,7 +892,7 @@ export function createPlayer(container, item, options = {}) {
           if (backgroundMedia[index] === video) backgroundMedia[index] = null;
         });
         video.src = resolved.url;
-        container.appendChild(video);
+        canvasHost.appendChild(video);
         backgroundVideos.set(index, video);
       } else {
         const image = new Image();
@@ -843,8 +910,8 @@ export function createPlayer(container, item, options = {}) {
   function resize() {
     if (!ctx) return;
     // 회전 변환의 영향을 받지 않는 레이아웃 크기를 사용합니다.
-    cssWidth = Math.max(1, Math.round(container.clientWidth));
-    cssHeight = Math.max(1, Math.round(container.clientHeight));
+    cssWidth = Math.max(1, Math.round(canvasHost.clientWidth));
+    cssHeight = Math.max(1, Math.round(canvasHost.clientHeight));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(cssWidth * dpr);
     canvas.height = Math.round(cssHeight * dpr);
@@ -985,6 +1052,33 @@ export function createPlayer(container, item, options = {}) {
         + clamp(time / duration, 0, 1) * (bodyAreaTop - totalBodyHeight - lineHeight * 0.6 - bodyTop)
       : 0;
 
+    /** 양쪽 정렬용 단어별 가로 위치를 계산합니다. 단어가 하나뿐이거나 이미 넘치면 null을 돌려줍니다. */
+    function getJustifyLayout(lineText, boxWidth) {
+      const trimmed = lineText.trim();
+      const leadingOffset = lineText.length - lineText.trimStart().length;
+      const words = [];
+      const matcher = /\S+/g;
+      let match;
+      while ((match = matcher.exec(trimmed)) !== null) {
+        words.push({
+          word: match[0],
+          start: leadingOffset + Array.from(trimmed.slice(0, match.index)).length,
+          width: ctx.measureText(match[0]).width,
+        });
+      }
+      if (words.length < 2) return null;
+      const totalWordsWidth = words.reduce((sum, entry) => sum + entry.width, 0);
+      const spaceWidth = ctx.measureText(' ').width;
+      if (totalWordsWidth + spaceWidth * (words.length - 1) >= boxWidth) return null;
+      const gap = (boxWidth - totalWordsWidth) / (words.length - 1);
+      let cursor = -boxWidth / 2;
+      words.forEach((entry) => {
+        entry.x = cursor;
+        cursor += entry.width + gap;
+      });
+      return { words, boxWidth };
+    }
+
     /** 한 줄을 테두리·그림자·빛 번짐·반짝임과 함께 그립니다. */
     function paintLine(text, x, y, alpha, opts = {}) {
       if (alpha <= 0 || !text) return;
@@ -999,15 +1093,41 @@ export function createPlayer(container, item, options = {}) {
         haloColor = '',
         haloAlpha = 0,
         shimmer = null,
+        justifyLayout = null,
+        visibleChars = null,
       } = opts;
+      let justifyWords = null;
+      if (justifyLayout) {
+        if (visibleChars == null) {
+          justifyWords = justifyLayout.words.map((entry) => ({ text: entry.word, x: entry.x }));
+        } else {
+          justifyWords = justifyLayout.words
+            .map((entry) => {
+              const chars = Array.from(entry.word);
+              const shown = clamp(visibleChars - entry.start, 0, chars.length);
+              return shown > 0 ? { text: chars.slice(0, shown).join(''), x: entry.x } : null;
+            })
+            .filter(Boolean);
+        }
+        if (!justifyWords.length) return;
+      }
+
       ctx.save();
       ctx.translate(x, y);
       if (rot) ctx.rotate(rot);
       if (scale !== 1 || scaleX !== 1) ctx.scale(scale * scaleX, scale);
       if (blurPx > 0) ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
       ctx.font = fontSpec;
-      ctx.textAlign = 'center';
+      ctx.textAlign = justifyWords ? 'left' : 'center';
       ctx.textBaseline = 'middle';
+
+      const drawText = (method) => {
+        if (justifyWords) {
+          justifyWords.forEach((entry) => ctx[method](entry.text, entry.x, 0));
+        } else {
+          ctx[method](text, 0, 0);
+        }
+      };
 
       // 밝은 배경에서도 본문이 읽히도록 얇은 어두운 테두리를 먼저 그립니다.
       ctx.save();
@@ -1019,7 +1139,7 @@ export function createPlayer(container, item, options = {}) {
       ctx.shadowBlur = Math.max(6, fontSize * 0.28);
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
-      ctx.strokeText(text, 0, 0);
+      drawText('strokeText');
       ctx.restore();
 
       // 글로우 펄스·네온 점등용 은은한 빛무리
@@ -1031,7 +1151,7 @@ export function createPlayer(container, item, options = {}) {
         ctx.shadowBlur = glowBlur;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
-        ctx.fillText(text, 0, 0);
+        drawText('fillText');
         ctx.restore();
       }
 
@@ -1044,7 +1164,7 @@ export function createPlayer(container, item, options = {}) {
         ctx.shadowBlur = haloBlur;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
-        ctx.fillText(text, 0, 0);
+        drawText('fillText');
         ctx.restore();
       }
 
@@ -1056,14 +1176,17 @@ export function createPlayer(container, item, options = {}) {
       ctx.shadowBlur = 0;
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
-      ctx.fillText(text, 0, 0);
+      drawText('fillText');
       ctx.restore();
 
       // 빛의 흐름: 글자 위를 지나가는 밝은 띠
       if (shimmer != null) {
         const bandPos = shimmer;
         if (bandPos > -0.15 && bandPos < 1.15) {
-          const textW = Math.max(1, opts.textWidth || ctx.measureText(text).width);
+          const textW = Math.max(
+            1,
+            justifyLayout ? justifyLayout.boxWidth : (opts.textWidth || ctx.measureText(text).width),
+          );
           const p = clamp(bandPos, 0, 1);
           const startX = -textW / 2;
           const g = ctx.createLinearGradient(startX, 0, startX + textW, 0);
@@ -1076,7 +1199,7 @@ export function createPlayer(container, item, options = {}) {
           ctx.globalAlpha = alpha * 0.85;
           ctx.globalCompositeOperation = 'lighter';
           ctx.fillStyle = g;
-          ctx.fillText(text, 0, 0);
+          drawText('fillText');
           ctx.restore();
         }
       }
@@ -1090,7 +1213,42 @@ export function createPlayer(container, item, options = {}) {
       if (!chars.length) return;
       const charGap = opts.charGap || 0;
       const perChar = opts.perChar;
+      const justifyLayout = opts.justifyLayout || null;
       ctx.font = fontSpec;
+
+      if (justifyLayout) {
+        ctx.save();
+        ctx.translate(x, y);
+        justifyLayout.words.forEach((entry) => {
+          const wordChars = Array.from(entry.word);
+          let cursor = entry.x;
+          wordChars.forEach((ch, offset) => {
+            const cw = ctx.measureText(ch).width;
+            const style = perChar ? (perChar(ch, entry.start + offset, cw) || {}) : {};
+            paintLine(
+              ch,
+              cursor + cw / 2 + (style.dx || 0),
+              style.dy || 0,
+              alpha * (style.alpha == null ? 1 : style.alpha),
+              {
+                blurPx: style.blurPx || 0,
+                scale: style.scale || 1,
+                rot: style.rot || 0,
+                glowBlur: style.glowBlur || 0,
+                glowAlpha: style.glowAlpha || 0,
+                haloBlur: style.haloBlur || 0,
+                haloColor: style.haloColor || '',
+                haloAlpha: style.haloAlpha || 0,
+                textWidth: cw,
+              }
+            );
+            cursor += cw + charGap;
+          });
+        });
+        ctx.restore();
+        return;
+      }
+
       const charWidths = chars.map((ch) => ctx.measureText(ch).width);
       const rawWidth = charWidths.reduce((sum, cw) => sum + cw, 0)
         + charGap * Math.max(0, chars.length - 1);
@@ -1145,7 +1303,8 @@ export function createPlayer(container, item, options = {}) {
       const e = easeOutCubic(progress(0.72));
       const charCount = Math.max(1, Array.from(line).length);
       const lineWidth = ctx.measureText(line).width;
-      const alignX = textAlign === 'left'
+      const justifyLayout = textAlign === 'justify' ? getJustifyLayout(line, lineMaxWidth) : null;
+      const alignX = textAlign === 'left' || textAlign === 'pre' || (textAlign === 'justify' && !justifyLayout)
         ? 50 + lineWidth / 2
         : (textAlign === 'right' ? w - 50 - lineWidth / 2 : w / 2);
 
@@ -1163,6 +1322,7 @@ export function createPlayer(container, item, options = {}) {
       let haloAlpha = 0;
       let shimmer = null;
       let textToDraw = line;
+      let visibleChars = null;
       let charOpts = null;
       let clipMist = null;
 
@@ -1173,6 +1333,7 @@ export function createPlayer(container, item, options = {}) {
           const count = Math.floor(chars.length * p);
           if (count <= 0) return;
           textToDraw = chars.slice(0, count).join('');
+          visibleChars = count;
           a = 0.95;
           break;
         }
@@ -1345,7 +1506,13 @@ export function createPlayer(container, item, options = {}) {
 
       if (a <= 0) return;
 
-      const visibleWidth = Math.min(ctx.measureText(line).width, lineMaxWidth);
+      const leadingSpaces = textAlign === 'pre' ? (line.match(/^ +/)?.[0] || '') : '';
+      const leadingWidth = leadingSpaces ? ctx.measureText(leadingSpaces).width : 0;
+      const trimmedWidth = leadingSpaces ? ctx.measureText(line.slice(leadingSpaces.length)).width : lineWidth;
+      const backdropX = leadingSpaces ? (x - lineWidth / 2 + leadingWidth + trimmedWidth / 2) : x;
+      const visibleWidth = justifyLayout
+        ? lineMaxWidth
+        : Math.min(leadingSpaces ? trimmedWidth : lineWidth, lineMaxWidth);
 
       if (clipMist) {
         ctx.save();
@@ -1356,11 +1523,11 @@ export function createPlayer(container, item, options = {}) {
 
       ctx.save();
       ctx.globalAlpha = clamp(a, 0, 1);
-      drawTextBackdrop(ctx, x, y, visibleWidth, fontSize);
+      drawTextBackdrop(ctx, backdropX, y, visibleWidth, fontSize);
       ctx.restore();
 
       if (charOpts) {
-        paintLineByChars(line, x, y, a, charOpts);
+        paintLineByChars(line, x, y, a, { ...charOpts, justifyLayout });
       } else {
         paintLine(textToDraw, x, y, a, {
           blurPx,
@@ -1373,6 +1540,8 @@ export function createPlayer(container, item, options = {}) {
           haloColor,
           haloAlpha,
           shimmer,
+          justifyLayout,
+          visibleChars,
         });
       }
 
@@ -1407,6 +1576,7 @@ export function createPlayer(container, item, options = {}) {
       elapsed = nextElapsed;
     }
     drawFrame(elapsed);
+    if (controller) controller.updateTimeline();
     raf = requestAnimationFrame(tick);
   }
 
@@ -1421,6 +1591,10 @@ export function createPlayer(container, item, options = {}) {
     raf = requestAnimationFrame(tick);
     startAudio();
     syncBackgroundVideos(backgroundFrameAt(elapsed), { force: true });
+    if (controller) {
+      controller.updatePlayButton();
+      controller.armHideTimer();
+    }
   }
 
   function pause() {
@@ -1428,13 +1602,58 @@ export function createPlayer(container, item, options = {}) {
     cancelAnimationFrame(raf);
     music.stop();
     pauseBackgroundVideos();
+    if (controller) {
+      controller.updatePlayButton();
+      controller.updateTimeline();
+      controller.clearHideTimer();
+    }
+  }
+
+  function seekTo(time) {
+    wrapFadeActive = false;
+    elapsed = clamp(Number(time) || 0, 0, Math.max(0, duration - 0.01));
+    drawFrame(elapsed);
+    if (controller) controller.updateTimeline();
   }
 
   function setMuted(value) {
-    muted = Boolean(value);
+    const next = Boolean(value);
+    const changed = next !== muted;
+    muted = next;
     if (muted) music.stop();
     else startAudio();
+    if (controller) controller.updateMuteButton();
+    if (changed && typeof options.onMuteChange === 'function') options.onMuteChange(muted);
     return muted;
+  }
+
+  if (showControls) {
+    controller = attachVideoController(container, options, {
+      isPlaying: () => playing,
+      isMuted: () => muted,
+      isLoop: () => loopEnabled,
+      getTime: () => elapsed,
+      getDuration: () => duration,
+      onTogglePlay: () => {
+        if (playing) pause();
+        else play();
+      },
+      onToggleMute: () => setMuted(!muted),
+      onToggleLoop: () => { loopEnabled = !loopEnabled; },
+      onSeek: seekTo,
+    });
+    canvas.addEventListener('click', (event) => {
+      if (typeof options.onVideoClick === 'function') {
+        event.stopPropagation();
+        if (!options.alwaysShowControls) controller.hide();
+        options.onVideoClick();
+        return;
+      }
+      if (options.alwaysShowControls) {
+        if (playing) pause();
+        else play();
+      }
+    });
   }
 
   /** 제목·지은이·본문을 재생을 끊지 않고 즉시 다시 그립니다. */
@@ -1458,7 +1677,7 @@ export function createPlayer(container, item, options = {}) {
   resize();
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(resize);
-    observer.observe(container);
+    observer.observe(canvasHost);
   } else {
     resizeHandler = () => resize();
     window.addEventListener('resize', resizeHandler);
@@ -1468,17 +1687,16 @@ export function createPlayer(container, item, options = {}) {
     canvas,
     play,
     pause,
-    seek(time) {
-      wrapFadeActive = false;
-      elapsed = clamp(Number(time) || 0, 0, Math.max(0, duration - 0.01));
-      drawFrame(elapsed);
-    },
+    seek: seekTo,
     setContent,
     setMuted,
     setLoop(value) {
       loopEnabled = Boolean(value);
+      if (controller) controller.updateLoopButton();
       return loopEnabled;
     },
+    showControls() { if (controller) controller.show(); },
+    hideControls() { if (controller) controller.hide(); },
     get muted() { return muted; },
     get hasAudio() { return music.hasMusic; },
     get duration() { return duration; },
@@ -1498,7 +1716,9 @@ export function createPlayer(container, item, options = {}) {
         video.remove();
       });
       backgroundVideos.clear();
+      if (controller) controller.destroy();
       canvas.remove();
+      if (stage) stage.remove();
     },
   };
 }

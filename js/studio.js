@@ -29,9 +29,11 @@ function easeOutBack(t) {
 const EFFECT_ALIASES = { fade: 'fadeUp', parallax: 'wave' };
 const CHAR_EFFECTS = new Set(['letterBloom', 'tracking', 'twinkle']);
 
+const VALID_ALIGNS = new Set(['left', 'center', 'right', 'justify', 'pre']);
+
 function normalizeAlign(value) {
   const name = String(value || '').trim();
-  return name === 'left' || name === 'right' ? name : 'center';
+  return VALID_ALIGNS.has(name) ? name : 'center';
 }
 
 function normalizeEffect(value) {
@@ -893,7 +895,11 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       date: dateInput ? dateInput.value : '',
       place: placeInput ? placeInput.value.trim() : '',
       genres: selectedGenres(),
-      quote: quoteInput ? quoteInput.value.trim() : '',
+      quote: quoteInput
+        ? (selectedAlign() === 'pre'
+          ? (quoteInput.value.trim() ? quoteInput.value : '')
+          : quoteInput.value.trim())
+        : '',
       type: selectedType(),
       style,
     };

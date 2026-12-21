@@ -63,9 +63,11 @@ function normalizeMedia(value) {
   };
 }
 
+const VALID_ALIGNS = new Set(['left', 'center', 'right', 'justify', 'pre']);
+
 function normalizeAlign(value) {
   const name = String(value || '').trim();
-  return name === 'left' || name === 'right' ? name : 'center';
+  return VALID_ALIGNS.has(name) ? name : 'center';
 }
 
 function normalizeItem(item, index) {

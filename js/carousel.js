@@ -153,13 +153,15 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       });
       const player = createPlayer(frame, item, {
         muted: true,
-        alwaysShowControls: uploaded,
+        showControls: true,
+        alwaysShowControls: true,
         onMuteChange: syncSoundButton,
-        onExpand: uploaded ? () => onSelect(item) : undefined,
+        onExpand: () => onSelect(item),
         onVideoClick: uploaded ? () => onSelect(item) : undefined,
-        onPrevious: uploaded && catalog.length > 1 ? () => go(-1) : undefined,
-        onNext: uploaded && catalog.length > 1 ? () => go(1) : undefined,
+        onPrevious: catalog.length > 1 ? () => go(-1) : undefined,
+        onNext: catalog.length > 1 ? () => go(1) : undefined,
       });
+      slide.classList.add('has-controller');
       players.push(player);
 
       const caption = document.createElement('button');

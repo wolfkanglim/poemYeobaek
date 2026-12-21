@@ -7,9 +7,18 @@ import {
   isCustomBackground, resolveBackgroundThumb,
 } from './media.js';
 
+const VALID_ALIGNS = new Set(['left', 'center', 'right', 'justify', 'pre']);
+
 function normalizeAlign(value) {
   const name = String(value || '').trim();
-  return name === 'left' || name === 'right' ? name : 'center';
+  return VALID_ALIGNS.has(name) ? name : 'center';
+}
+
+function applyTextAlign(element, value) {
+  const align = normalizeAlign(value);
+  element.classList.remove('align-left', 'align-center', 'align-right', 'align-justify', 'align-pre');
+  element.classList.add(`align-${align}`);
+  element.style.textAlign = align === 'pre' ? 'left' : align;
 }
 
 function formatDate(value) {
@@ -29,7 +38,9 @@ function dateOf(item) {
 
 /** 카드에는 대표 문장을 표시하고, 없으면 시 본문을 그대로 사용합니다. */
 function cardExcerptOf(item) {
-  const quote = String(item.quote || '').replace(/\r\n?/g, '\n').trim();
+  const rawQuote = String(item.quote || '').replace(/\r\n?/g, '\n');
+  const align = normalizeAlign(item.style && item.style.align);
+  const quote = align === 'pre' ? (rawQuote.trim() ? rawQuote : '') : rawQuote.trim();
   if (quote) return quote;
   return String(item.body || '').replace(/\r\n?/g, '\n') || (item.media ? '업로드한 동영상' : '');
 }
@@ -107,7 +118,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       title.textContent = item.title;
       const excerpt = document.createElement('p');
       excerpt.className = `poem-card__excerpt font-${cardFont}`;
-      excerpt.style.textAlign = normalizeAlign(cardStyle.align);
+      applyTextAlign(excerpt, cardStyle.align);
       excerpt.textContent = cardExcerptOf(item);
       body.append(title, excerpt);
 
@@ -254,32 +265,35 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     const hasPlace = setInfoText(place, item.place);
     const hasGenres = setGenreChips(genres, genreList(item));
     if (info) info.hidden = !(hasDate || hasPlace || hasGenres);
-    const quoteText = String(item.quote || '').trim();
+    const itemAlign = normalizeAlign(item.style && item.style.align);
+    const rawQuote = String(item.quote || '').replace(/\r\n?/g, '\n');
+    const quoteText = itemAlign === 'pre' ? (rawQuote.trim() ? rawQuote : '') : rawQuote.trim();
     quote.textContent = quoteText;
     quote.hidden = !quoteText;
     quote.className = `poem-modal__quote font-${item.style.font}`;
-    quote.style.textAlign = normalizeAlign(item.style && item.style.align);
+    applyTextAlign(quote, itemAlign);
     const quoteSize = Number(item.style && item.style.bodySize);
     quote.style.fontSize = Number.isFinite(quoteSize) && quoteSize > 0 ? `${quoteSize}px` : '';
 
-    // 이전/다음 버튼은 공개된 영상 목록을 순환합니다.
+    // 이전/다음 버튼은 같은 형태(영상 또는 포트레이트 카드) 목록을 순환합니다.
     const allItems = typeof getItems === 'function' ? getItems() : [];
-    const videoItems = (Array.isArray(allItems) ? allItems : [])
-      .filter((entry) => entry && entry.type === 'video');
-    const navIndex = videoItems.findIndex((entry) => entry.id === item.id);
-    const hasNav = videoItems.length > 1 && navIndex >= 0;
-    const prevVideo = hasNav ? videoItems[(navIndex - 1 + videoItems.length) % videoItems.length] : null;
-    const nextVideo = hasNav ? videoItems[(navIndex + 1) % videoItems.length] : null;
+    const navItems = (Array.isArray(allItems) ? allItems : [])
+      .filter((entry) => entry && (item.type === 'video' ? entry.type === 'video' : entry.type !== 'video'));
+    const navIndex = navItems.findIndex((entry) => entry.id === item.id);
+    const hasNav = navItems.length > 1 && navIndex >= 0;
+    const prevItem = hasNav ? navItems[(navIndex - 1 + navItems.length) % navItems.length] : null;
+    const nextItem = hasNav ? navItems[(navIndex + 1) % navItems.length] : null;
 
     player = createPlayer(visual, item, {
       muted: true,
-      alwaysShowControls: uploaded,
+      showControls: true,
+      alwaysShowControls: true,
       onMuteChange: (isMuted) => {
         sound.textContent = isMuted ? '소리 켜기' : '소리 끄기';
         sound.setAttribute('aria-pressed', String(!isMuted));
       },
-      onPrevious: uploaded && prevVideo ? () => open(prevVideo) : undefined,
-      onNext: uploaded && nextVideo ? () => open(nextVideo) : undefined,
+      onPrevious: prevItem ? () => open(prevItem) : undefined,
+      onNext: nextItem ? () => open(nextItem) : undefined,
     });
     player.play();
     sound.disabled = !player.hasAudio;
