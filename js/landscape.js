@@ -146,6 +146,7 @@ export function createLandscapeGrid({ root, countElement, items, onSelect }) {
         muted: true,
         author,
         emptyMessage: '',
+        singleLine: false,
       });
       players.push(player);
       player.canvas.setAttribute('aria-hidden', 'true');

@@ -1008,9 +1008,18 @@ export function createPlayer(container, item, options = {}) {
       return;
     }
 
+    const isMarquee = effect === 'marquee';
+    const isSingleLine = options.singleLine !== false
+      && !isMarquee
+      && textAlign !== 'pre'
+      && w >= h;
+
     const customBodySize = Number(style.bodySize);
     const hasCustomBodySize = Number.isFinite(customBodySize) && customBodySize > 0;
-    const requestedFontSize = resolveFontSize(style.bodySize, clamp(Math.round(w * 0.033), 15, 30));
+    const requestedFontSize = resolveFontSize(
+      style.bodySize,
+      clamp(Math.round(w * (isSingleLine ? 0.042 : 0.033)), isSingleLine ? 18 : 15, isSingleLine ? 40 : 30),
+    );
     const requestedLineHeight = requestedFontSize * 1.85;
     const margin = 16;
     const bodyAreaTop = headerBottom + margin;
@@ -1019,16 +1028,16 @@ export function createPlayer(container, item, options = {}) {
     const rowCount = layoutRows.length || lines.length;
     const naturalHeight = rowCount * requestedLineHeight;
     const naturalTop = h / 2 - naturalHeight / 2;
-    const needsFit = naturalTop < bodyAreaTop || naturalTop + naturalHeight > bodyBottomLimit;
+    const needsFit = !isSingleLine && (naturalTop < bodyAreaTop || naturalTop + naturalHeight > bodyBottomLimit);
 
     let fontSize = requestedFontSize;
     let lineHeight = requestedLineHeight;
-    let bodyTop = naturalTop;
+    let bodyTop = isSingleLine ? bodyAreaTop : naturalTop;
 
-    // 사용자가 고른 본문 글자 크기는 본문 길이와 관계없이 그대로 유지합니다.
-    // 고른 크기가 없을 때만 화면 비율에 맞춰 줄여 맞춥니다.
+    // 한 줄씩 중앙 표시(랜드스케이프)가 아닐 때만 전체 줄 높이를 화면에 맞춥니다.
+    // 사용자가 고른 본문 글자 크기는 유지하고, 고른 크기가 없을 때만 비율에 맞춰 줄입니다.
     if (needsFit) {
-      if (hasCustomBodySize) {
+      if (hasCustomBodySize && textAlign !== 'pre') {
         bodyTop = Math.max(bodyAreaTop, naturalTop);
       } else {
         const scale = naturalHeight > availableHeight ? availableHeight / naturalHeight : 1;
@@ -1041,12 +1050,11 @@ export function createPlayer(container, item, options = {}) {
 
     const perLine = duration / lines.length;
     const startY = bodyTop + lineHeight / 2;
-    const fontSpec = `500 ${fontSize}px ${fontFamily}`;
+    let fontSpec = `500 ${fontSize}px ${fontFamily}`;
     ctx.font = fontSpec;
 
     const lineMaxWidth = Math.max(1, w - 100);
     const totalBodyHeight = rowCount * lineHeight;
-    const isMarquee = effect === 'marquee';
     const marqueeOffset = isMarquee
       ? (1 - clamp(time / duration, 0, 1)) * (bodyBottomLimit + lineHeight * 0.6 - bodyTop)
         + clamp(time / duration, 0, 1) * (bodyAreaTop - totalBodyHeight - lineHeight * 0.6 - bodyTop)
@@ -1290,19 +1298,42 @@ export function createPlayer(container, item, options = {}) {
       ctx.clip();
     }
 
+    const activeLineIndex = isSingleLine
+      ? clamp(Math.floor(clamp(time, 0, Math.max(0, duration - 0.0001)) / perLine), 0, lines.length - 1)
+      : -1;
+    const enterRatio = effect === 'typewriter' ? 0.45 : 0.32;
+    const fadeOutRatio = 0.22;
+
     layoutRows.forEach((row, rowIndex) => {
       if (row.visibleIndex < 0 || !row.text) return;
       const line = row.text;
       const index = row.visibleIndex;
+      if (isSingleLine && index !== activeLineIndex) return;
       const lineStart = index * perLine;
       const t = time - lineStart;
       if (!isMarquee && t < 0) return;
 
-      const baseY = startY + rowIndex * lineHeight + marqueeOffset;
-      const progress = (factor) => clamp(t / Math.max(0.001, perLine * factor), 0, 1);
-      const e = easeOutCubic(progress(0.72));
+      const baseY = isSingleLine
+        ? bodyAreaTop + availableHeight / 2
+        : startY + rowIndex * lineHeight + marqueeOffset;
+      const animDuration = isSingleLine ? perLine * enterRatio : perLine;
+      const progress = (factor) => clamp(t / Math.max(0.001, animDuration * factor), 0, 1);
+      const e = easeOutCubic(progress(isSingleLine ? 1 : 0.72));
+      const lineRatio = clamp(t / Math.max(0.001, perLine), 0, 1);
+      const fadeOutAlpha = isSingleLine && lineRatio > 1 - fadeOutRatio
+        ? Math.pow(1 - clamp((lineRatio - (1 - fadeOutRatio)) / fadeOutRatio, 0, 1), 1.4)
+        : 1;
       const charCount = Math.max(1, Array.from(line).length);
-      const lineWidth = ctx.measureText(line).width;
+
+      let rawLineWidth = ctx.measureText(line).width;
+      if (isSingleLine && rawLineWidth > lineMaxWidth) {
+        fontSize = Math.max(12, requestedFontSize * (lineMaxWidth / rawLineWidth));
+        lineHeight = fontSize * 1.85;
+        fontSpec = `500 ${fontSize}px ${fontFamily}`;
+        ctx.font = fontSpec;
+        rawLineWidth = ctx.measureText(line).width;
+      }
+      const lineWidth = rawLineWidth;
       const justifyLayout = textAlign === 'justify' ? getJustifyLayout(line, lineMaxWidth) : null;
       const alignX = textAlign === 'left' || textAlign === 'pre' || (textAlign === 'justify' && !justifyLayout)
         ? 50 + lineWidth / 2
@@ -1328,7 +1359,7 @@ export function createPlayer(container, item, options = {}) {
 
       switch (effect) {
         case 'typewriter': {
-          const p = progress(0.72);
+          const p = progress(isSingleLine ? 0.95 : 0.72);
           const chars = Array.from(line);
           const count = Math.floor(chars.length * p);
           if (count <= 0) return;
@@ -1391,8 +1422,8 @@ export function createPlayer(container, item, options = {}) {
           break;
         }
         case 'letterBloom': {
-          const charDelay = Math.min(0.03, (perLine * 0.35) / charCount);
-          const cd = Math.max(0.08, perLine * 0.45);
+          const charDelay = Math.min(0.03, (animDuration * 0.35) / charCount);
+          const cd = Math.max(0.08, animDuration * (isSingleLine ? 0.55 : 0.45));
           charOpts = {
             perChar: (ch, j) => {
               const cr = clamp((t - j * charDelay) / cd, 0, 1);
@@ -1504,6 +1535,7 @@ export function createPlayer(container, item, options = {}) {
         }
       }
 
+      if (isSingleLine) a *= fadeOutAlpha;
       if (a <= 0) return;
 
       const leadingSpaces = textAlign === 'pre' ? (line.match(/^ +/)?.[0] || '') : '';
