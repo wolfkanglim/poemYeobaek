@@ -343,9 +343,11 @@
                   <span>대표 문장 · 연 <span class="compose-field__optional">(선택)</span></span>
                   <textarea id="compose-quote" rows="2" maxlength="200" spellcheck="false" placeholder="대표적인 문장이나 연을 입력하세요. 시 카드에 제목과 함께 썸내일로 사용됩니다 "></textarea>
                 </label>
-                <label class="compose-field">
+                <div class="compose-field">
                   <span>글꼴 font</span>
-                  <select id="compose-font">
+                  <div class="compose-font-row">
+                    <label class="sr-only" for="compose-font">글꼴 선택</label>
+                    <select id="compose-font">
                     <option value="serif">Noto Serif KR</option>
                     <option value="sans">Noto Sans KR</option>
                     <option value="batang">Gowun Batang</option>
@@ -382,8 +384,26 @@
                     <option value="gasoekOne">가석 (Gasoek One)</option>
                     <option value="bagelFatOne">베이글팻 (Bagel Fat One)</option>
                     <option value="orbit">궤도 (Orbit)</option>
-                  </select>
-                </label>
+                    </select>
+                    <div class="compose-align" id="compose-align" role="group" aria-label="문단 정렬">
+                      <button class="compose-align__btn" type="button" data-align="left" title="왼쪽 정렬" aria-label="왼쪽 정렬" aria-pressed="false">
+                        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                          <path d="M3 4.5h14M3 8h9M3 11.5h14M3 15h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                      <button class="compose-align__btn is-active" type="button" data-align="center" title="가운데 정렬" aria-label="가운데 정렬" aria-pressed="true">
+                        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                          <path d="M3 4.5h14M5.5 8h9M3 11.5h14M5.5 15h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                      <button class="compose-align__btn" type="button" data-align="right" title="오른쪽 정렬" aria-label="오른쪽 정렬" aria-pressed="false">
+                        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                          <path d="M3 4.5h14M8 8h9M3 11.5h14M8 15h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
                 <div class="compose-field compose-field--wide">
                   <span>글자 크기 font-size</span>
                   <div class="compose-size-row">

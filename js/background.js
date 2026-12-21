@@ -25,8 +25,8 @@ window.addEventListener('mousemove', function(event){
 })
 
 
-ctx.fillStyle = '#555';
-ctx.font = '900 18px Verdana';
+ctx.fillStyle = '#111';
+ctx.font = '900 18px Gowun Batang';
 ctx.fillText('D A V I D', 0, 30);
 const textCoordinates = ctx.getImageData(-70, 10, 560, 1100);
 
@@ -34,10 +34,10 @@ class Particle{
     constructor(x, y){
         this.x = x;
         this.y = y;
-        this.size = 3;
+        this.size = 2;
         this.baseX = this.x;
         this.baseY = this.y;
-        this.density = (Math.random() * 30) + 1;
+        this.density = (Math.random() * 20) + 1;
     }
     draw(){        
         ctx.fillStyle = '#ddd';
@@ -144,8 +144,8 @@ function createBullet() {
             x: Math.random() * canvas.width,  
             y: Math.random() * canvas.height,  
             opacity: Math.random(),  
-            speedX: random(-2, 4),  
-            speedY: random(-2, 4),    
+            speedX: random(-0.5, 0.5),  
+            speedY: random(-0.5, 0.5),    
             radius:random(0.5, 2),
         })
     }
@@ -233,7 +233,7 @@ class Symbol {
         if(this.y * this.fontSize > this.canvasHeight && Math.random() > 0.98){
             this.y = 0;
         } else {
-             this.y += 1;
+             this.y += 0.25; //rain drop speed rate
             }
         }     
 }
@@ -242,7 +242,7 @@ class Effect{
     constructor(canvasWidth, canvasHeight){
         this.canvasWidth = canvasWidth;
         this.canvasHeight = canvasHeight;
-        this.fontSize = 16;
+        this.fontSize = 18;
         this.columns = this.canvasWidth/this.fontSize;
         this.symbols = [];
         this.#initialize();

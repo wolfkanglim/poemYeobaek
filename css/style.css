@@ -1573,6 +1573,24 @@ kbd {
   flex: 1; min-width: 0; padding: 8px 10px; font-size: 0.8rem;
 }
 .compose-multiselect__custom .btn { flex: none; }
+.compose-font-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.compose-font-row select { flex: 1; width: auto; min-width: 0; }
+.compose-align {
+  display: inline-flex; flex: none; gap: 2px; padding: 3px;
+  border: 1px solid var(--line); border-radius: 9px;
+  background: rgba(0, 0, 0, 0.28);
+}
+.compose-align__btn {
+  width: 34px; padding: 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted);
+  transition: background 0.2s, color 0.2s;
+}
+.compose-align__btn svg { width: 17px; height: 17px; }
+.compose-align__btn:hover { color: var(--ink); }
+.compose-align__btn.is-active { background: rgba(201, 173, 114, 0.16); color: var(--gold-soft); }
+.compose-align__btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .compose-author-row,
 .compose-bg-url-row { display: flex; gap: 8px; }
 .compose-author-row input,
@@ -1750,10 +1768,15 @@ kbd {
 .studio-frame__author { flex: none; font-family: var(--serif); font-size: var(--frame-author-size, 0.82rem); color: rgba(226, 210, 173, 0.62); }
 .studio-frame__text {
   flex: none;
+  width: 100%;
   max-width: 620px;
   font-size: var(--frame-body-size, 1rem);
+  text-align: center;
   white-space: pre-wrap; word-break: keep-all; line-height: 1.9;
 }
+.studio-frame.align-left .studio-frame__text { text-align: left; }
+.studio-frame.align-center .studio-frame__text { text-align: center; }
+.studio-frame.align-right .studio-frame__text { text-align: right; }
 .studio-frame__line { display: block; min-height: 1em; }
 .studio-frame__char { display: inline-block; white-space: pre; }
 /* 반짝임 효과: 글자 자체에 흐르는 금빛 그라디언트 */

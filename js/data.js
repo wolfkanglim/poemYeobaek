@@ -15,6 +15,7 @@ export const DEFAULT_BACKGROUND_URL = 'https://images.unsplash.com/photo-1519681
 
 export const DEFAULT_STYLE = {
   font: 'serif',
+  align: 'center',
   background: DEFAULT_BACKGROUND_URL,
   music: '',
   border: 'thin',
@@ -62,6 +63,11 @@ function normalizeMedia(value) {
   };
 }
 
+function normalizeAlign(value) {
+  const name = String(value || '').trim();
+  return name === 'left' || name === 'right' ? name : 'center';
+}
+
 function normalizeItem(item, index) {
   if (!item || typeof item !== 'object') return null;
   const media = normalizeMedia(item.media);
@@ -81,7 +87,11 @@ function normalizeItem(item, index) {
     genres,
     quote: String(item.quote || '').trim(),
     createdAt: item.createdAt || new Date().toISOString(),
-    style: { ...DEFAULT_STYLE, ...(item.style || {}) },
+    style: {
+      ...DEFAULT_STYLE,
+      ...(item.style || {}),
+      align: normalizeAlign(item.style && item.style.align),
+    },
     ...(media ? { media } : {}),
   };
 }

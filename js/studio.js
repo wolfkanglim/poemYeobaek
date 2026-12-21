@@ -29,6 +29,11 @@ function easeOutBack(t) {
 const EFFECT_ALIASES = { fade: 'fadeUp', parallax: 'wave' };
 const CHAR_EFFECTS = new Set(['letterBloom', 'tracking', 'twinkle']);
 
+function normalizeAlign(value) {
+  const name = String(value || '').trim();
+  return name === 'left' || name === 'right' ? name : 'center';
+}
+
 function normalizeEffect(value) {
   const name = String(value || '').trim();
   if (!name) return 'fadeUp';
@@ -176,7 +181,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     titleInput, authorInput, bodyInput, dateInput, placeInput, genreDropdown, quoteInput, authorSaveBtn, newWriteBtn,
     backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn, backgroundClearBtn,
     musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
-    fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
+    fontSelect, alignButtons, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, downloadBtn, resetBtn,
   } = elements;
@@ -776,6 +781,22 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     return Number.isFinite(value) && value > 0 ? value : '';
   }
 
+  const alignButtonList = Array.isArray(alignButtons) ? alignButtons : [];
+
+  function selectedAlign() {
+    const active = alignButtonList.find((button) => button.classList.contains('is-active'));
+    return normalizeAlign(active ? active.dataset.align : DEFAULT_STYLE.align);
+  }
+
+  function setAlign(value) {
+    const next = normalizeAlign(value);
+    alignButtonList.forEach((button) => {
+      const active = button.dataset.align === next;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function genreCheckboxes() {
     return genreOptions ? Array.from(genreOptions.querySelectorAll('input[type="checkbox"]')) : [];
   }
@@ -851,6 +872,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const selectedMusic = musicInput.value.trim() || musicSelect.value;
     const style = {
       font: fontSelect.value || DEFAULT_STYLE.font,
+      align: selectedAlign(),
       background: selectedBackground,
       backgrounds,
       music: selectedMusic,
@@ -926,6 +948,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     musicInput.value = musicIsPreset ? '' : (form.style?.music || '');
     syncMusicLabel();
     fontSelect.value = form.style?.font || DEFAULT_STYLE.font;
+    setAlign(form.style?.align || DEFAULT_STYLE.align);
     titleSizeSelect.value = form.style?.titleSize ? String(form.style.titleSize) : '';
     authorSizeSelect.value = form.style?.authorSize ? String(form.style.authorSize) : '';
     bodySizeSelect.value = form.style?.bodySize ? String(form.style.bodySize) : '';
@@ -1578,7 +1601,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     canvas.className = 'studio-preview__canvas';
     const frame = document.createElement('div');
     const previewEffect = normalizeEffect(form.style.effect);
-    frame.className = `studio-frame font-${form.style.font} border-${form.style.border} effect-${previewEffect}`;
+    const previewAlign = normalizeAlign(form.style.align);
+    frame.className = `studio-frame font-${form.style.font} align-${previewAlign} border-${form.style.border} effect-${previewEffect}`;
     if (form.style.background) {
       const background = form.style.background;
       if (isCustomBackground(background)) {
@@ -1685,6 +1709,13 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     button.addEventListener('click', () => {
       typeButtons.forEach((other) => other.classList.toggle('is-active', other === button));
       renderPreview();
+    });
+  });
+
+  alignButtonList.forEach((button) => {
+    button.addEventListener('click', () => {
+      setAlign(button.dataset.align);
+      schedulePreview();
     });
   });
 
@@ -1838,6 +1869,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     backgroundInput.value = '';
     musicInput.value = '';
     fontSelect.value = DEFAULT_STYLE.font;
+    setAlign(DEFAULT_STYLE.align);
     titleSizeSelect.value = '';
     authorSizeSelect.value = '';
     bodySizeSelect.value = '';

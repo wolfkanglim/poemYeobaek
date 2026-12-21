@@ -815,6 +815,7 @@ function init() {
       musicFileInput: $('compose-music-file-input'),
       musicUploadBtn: $('compose-music-upload'),
       fontSelect: $('compose-font'),
+      alignButtons: Array.from(document.querySelectorAll('#compose-align [data-align]')),
       titleSizeSelect: $('compose-title-size'),
       authorSizeSelect: $('compose-author-size'),
       bodySizeSelect: $('compose-body-size'),

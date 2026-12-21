@@ -64,6 +64,11 @@ function normalizeEffect(value) {
   return EFFECT_ALIASES[name] || name;
 }
 
+function normalizeAlign(value) {
+  const name = String(value || '').trim();
+  return name === 'left' || name === 'right' ? name : 'center';
+}
+
 function resolveFontSize(value, fallback, min = 8, max = 120) {
   const size = Number(value);
   return Number.isFinite(size) && size > 0 ? clamp(size, min, max) : fallback;
@@ -638,6 +643,7 @@ export function createPlayer(container, item, options = {}) {
   const style = item.style || {};
   const duration = clamp(Number(style.duration) || 12, 4, 60);
   const effect = normalizeEffect(style.effect);
+  const textAlign = normalizeAlign(style.align);
   const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
   let title = String(item.title || '제목 없는 시');
   let author = String(options.author || '');
@@ -1138,8 +1144,12 @@ export function createPlayer(container, item, options = {}) {
       const progress = (factor) => clamp(t / Math.max(0.001, perLine * factor), 0, 1);
       const e = easeOutCubic(progress(0.72));
       const charCount = Math.max(1, Array.from(line).length);
+      const lineWidth = ctx.measureText(line).width;
+      const alignX = textAlign === 'left'
+        ? 50 + lineWidth / 2
+        : (textAlign === 'right' ? w - 50 - lineWidth / 2 : w / 2);
 
-      let x = w / 2;
+      let x = alignX;
       let y = baseY;
       let a = 1;
       let blurPx = 0;
@@ -1178,18 +1188,18 @@ export function createPlayer(container, item, options = {}) {
           break;
         }
         case 'slideLeft': {
-          x = w / 2 + (1 - e) * w * 0.12;
+          x = alignX + (1 - e) * w * 0.12;
           a = 0.2 + e * 0.8;
           break;
         }
         case 'slideRight': {
-          x = w / 2 - (1 - e) * w * 0.12;
+          x = alignX - (1 - e) * w * 0.12;
           a = 0.2 + e * 0.8;
           break;
         }
         case 'wave': {
           y = baseY + Math.sin(time * 2.4 + index * 0.8) * 5 * (0.4 + e * 0.6);
-          x = w / 2 + Math.sin(time * 1.6 + index * 0.6) * 3;
+          x = alignX + Math.sin(time * 1.6 + index * 0.6) * 3;
           a = 0.35 + e * 0.65;
           break;
         }
@@ -1202,7 +1212,7 @@ export function createPlayer(container, item, options = {}) {
         }
         case 'shakeIn': {
           const shake = (1 - e) * 6;
-          x = w / 2 + Math.sin(time * 28 + index * 1.7) * shake;
+          x = alignX + Math.sin(time * 28 + index * 1.7) * shake;
           y = baseY + Math.cos(time * 24 + index * 1.3) * shake * 0.4;
           a = 0.25 + e * 0.75;
           break;
@@ -1293,7 +1303,7 @@ export function createPlayer(container, item, options = {}) {
         }
         case 'breeze': {
           const be = easeOutCubic(progress(0.65));
-          x = w / 2 + Math.sin(time * 1.1 + index * 0.7) * 10 * be;
+          x = alignX + Math.sin(time * 1.1 + index * 0.7) * 10 * be;
           y = baseY + Math.sin(time * 0.8 + index * 0.45) * 4 * be;
           rot = Math.sin(time * 0.9 + index * 0.5) * 0.008 * be;
           a = 0.3 + be * 0.7;

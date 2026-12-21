@@ -7,6 +7,11 @@ import {
   isCustomBackground, resolveBackgroundThumb,
 } from './media.js';
 
+function normalizeAlign(value) {
+  const name = String(value || '').trim();
+  return name === 'left' || name === 'right' ? name : 'center';
+}
+
 function formatDate(value) {
   const text = String(value || '').trim();
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -102,6 +107,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       title.textContent = item.title;
       const excerpt = document.createElement('p');
       excerpt.className = `poem-card__excerpt font-${cardFont}`;
+      excerpt.style.textAlign = normalizeAlign(cardStyle.align);
       excerpt.textContent = cardExcerptOf(item);
       body.append(title, excerpt);
 
@@ -252,6 +258,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     quote.textContent = quoteText;
     quote.hidden = !quoteText;
     quote.className = `poem-modal__quote font-${item.style.font}`;
+    quote.style.textAlign = normalizeAlign(item.style && item.style.align);
     const quoteSize = Number(item.style && item.style.bodySize);
     quote.style.fontSize = Number.isFinite(quoteSize) && quoteSize > 0 ? `${quoteSize}px` : '';
 
