@@ -1052,7 +1052,7 @@ export function createPlayer(container, item, options = {}) {
     let fontSpec = `500 ${fontSize}px ${fontFamily}`;
     ctx.font = fontSpec;
 
-    const lineMaxWidth = Math.max(1, w - 100);
+    const lineMaxWidth = Math.max(1, w - 200);
     const totalBodyHeight = rowCount * lineHeight;
     const marqueeOffset = isMarquee
       ? (1 - clamp(time / duration, 0, 1)) * (bodyBottomLimit + lineHeight * 0.6 - bodyTop)
@@ -1338,8 +1338,8 @@ export function createPlayer(container, item, options = {}) {
       const lineWidth = rawLineWidth;
       const justifyLayout = textAlign === 'justify' ? getJustifyLayout(line, lineMaxWidth) : null;
       const alignX = textAlign === 'left' || textAlign === 'pre' || (textAlign === 'justify' && !justifyLayout)
-        ? 50 + lineWidth / 2
-        : (textAlign === 'right' ? w - 50 - lineWidth / 2 : w / 2);
+        ? 100 + lineWidth / 2
+        : (textAlign === 'right' ? w - 100 - lineWidth / 2 : w / 2);
 
       let x = alignX;
       let y = baseY;

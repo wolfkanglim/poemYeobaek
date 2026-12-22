@@ -1388,12 +1388,12 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 .poem-modal__meta { font-size: 0.75rem; color: var(--dim); margin-top: 0; }
 .poem-modal__quote {
   margin: 2px 0 0;
-  padding: 14px 16px;
+  padding: 14px 32px;
   border-left: 2px solid var(--gold);
   border-radius: 0 10px 10px 0;
   background: rgba(201, 173, 114, 0.06);
   white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere;
-  line-height: 1.9; font-size: 1rem;
+  line-height: 1.9; font-size: 14px !important;
 }
 .poem-modal__quote[hidden] { display: none; }
 .poem-modal__body > .btn { align-self: flex-start; }
