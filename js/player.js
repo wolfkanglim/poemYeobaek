@@ -1011,8 +1011,7 @@ export function createPlayer(container, item, options = {}) {
     const isMarquee = effect === 'marquee';
     const isSingleLine = options.singleLine !== false
       && !isMarquee
-      && textAlign !== 'pre'
-      && w >= h;
+      && textAlign !== 'pre';
 
     const customBodySize = Number(style.bodySize);
     const hasCustomBodySize = Number.isFinite(customBodySize) && customBodySize > 0;
@@ -1301,8 +1300,6 @@ export function createPlayer(container, item, options = {}) {
     const activeLineIndex = isSingleLine
       ? clamp(Math.floor(clamp(time, 0, Math.max(0, duration - 0.0001)) / perLine), 0, lines.length - 1)
       : -1;
-    const enterRatio = effect === 'typewriter' ? 0.45 : 0.32;
-    const fadeOutRatio = 0.22;
 
     layoutRows.forEach((row, rowIndex) => {
       if (row.visibleIndex < 0 || !row.text) return;
@@ -1316,13 +1313,18 @@ export function createPlayer(container, item, options = {}) {
       const baseY = isSingleLine
         ? bodyAreaTop + availableHeight / 2
         : startY + rowIndex * lineHeight + marqueeOffset;
-      const animDuration = isSingleLine ? perLine * enterRatio : perLine;
+      const animDuration = isSingleLine ? Math.min(perLine * 0.15, 0.6) : perLine;
       const progress = (factor) => clamp(t / Math.max(0.001, animDuration * factor), 0, 1);
       const e = easeOutCubic(progress(isSingleLine ? 1 : 0.72));
       const lineRatio = clamp(t / Math.max(0.001, perLine), 0, 1);
-      const fadeOutAlpha = isSingleLine && lineRatio > 1 - fadeOutRatio
-        ? Math.pow(1 - clamp((lineRatio - (1 - fadeOutRatio)) / fadeOutRatio, 0, 1), 1.4)
-        : 1;
+      // 한 줄 표시: 중앙에 나타난 뒤 2초 정지, 이후 2초 동안 위로 올라가며 페이드아웃
+      const singleExitSec = isSingleLine ? Math.min(2, perLine * 0.5) : 0;
+      const singleHoldSec = isSingleLine ? Math.max(0, perLine - singleExitSec) : 0;
+      const singleExitProgress = isSingleLine
+        ? clamp((t - singleHoldSec) / Math.max(0.001, singleExitSec), 0, 1)
+        : 0;
+      const singleExitEase = singleExitProgress * singleExitProgress * (3 - 2 * singleExitProgress);
+      const fadeOutAlpha = isSingleLine ? (1 - singleExitEase) : 1;
       const charCount = Math.max(1, Array.from(line).length);
 
       let rawLineWidth = ctx.measureText(line).width;
@@ -1535,7 +1537,10 @@ export function createPlayer(container, item, options = {}) {
         }
       }
 
-      if (isSingleLine) a *= fadeOutAlpha;
+      if (isSingleLine) {
+        a *= fadeOutAlpha;
+        y -= singleExitEase * Math.max(40, h * 0.06);
+      }
       if (a <= 0) return;
 
       const leadingSpaces = textAlign === 'pre' ? (line.match(/^ +/)?.[0] || '') : '';
