@@ -165,15 +165,35 @@ function createMusic(style, options = {}) {
   let resolving = false;
   let wantsPlay = false;
 
+  let fadeTimer = 0;
+  function clearFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = 0; } }
   function playAudio() {
     if (!resolvedUrl) return;
     if (!audioEl) {
       audioEl = new Audio(resolvedUrl);
       audioEl.loop = true;
-      audioEl.volume = volume;
+      audioEl.volume = 0;
     }
     const result = audioEl.play();
-    if (result && typeof result.catch === 'function') result.catch(() => { /* 자동재생 차단 시 무시 */ });
+    if (result && typeof result.catch === 'function') result.catch(() => { /* autoplay blocked */ });
+  }
+  function rampAudio(target, seconds, onDone) {
+    if (!audioEl) { if (onDone) onDone(); return; }
+    clearFade();
+    const sec = Math.max(0.1, Number(seconds) || 1);
+    const startVol = Math.max(0, Math.min(1, audioEl.volume));
+    const endVol = Math.max(0, Math.min(1, target));
+    const steps = Math.max(10, Math.round(sec * 30));
+    let i = 0;
+    fadeTimer = setInterval(() => {
+      i += 1;
+      const t = Math.min(1, i / steps);
+      audioEl.volume = startVol + (endVol - startVol) * t;
+      if (t >= 1) {
+        clearFade();
+        if (onDone) onDone();
+      }
+    }, (sec * 1000) / steps);
   }
 
   return {
@@ -185,12 +205,19 @@ function createMusic(style, options = {}) {
         if (!ambient) ambient = createAmbient(music.slice('ambient:'.length));
         return;
       }
-      if (resolvedUrl) { playAudio(); return; }
+      if (resolvedUrl) {
+        const wasPaused = !audioEl || audioEl.paused;
+        playAudio();
+        if (wasPaused) { audioEl.volume = 0; rampAudio(volume, 2.0); }
+        else { clearFade(); audioEl.volume = volume; }
+        return;
+      }
       if (resolving) return;
-      // 기기에 업로드한 음악(audio:...)은 IndexedDB에서 재생 URL을 먼저 읽습니다.
       if (!isCustomAudio(music)) {
         resolvedUrl = music;
         playAudio();
+        audioEl.volume = 0;
+        rampAudio(volume, 2.0);
         return;
       }
       resolving = true;
@@ -198,7 +225,10 @@ function createMusic(style, options = {}) {
         resolving = false;
         if (!url) return;
         resolvedUrl = url;
-        if (wantsPlay) playAudio();
+        if (wantsPlay) {
+          playAudio();
+          if (audioEl) { audioEl.volume = 0; rampAudio(volume, 2.0); }
+        }
       }).catch(() => { resolving = false; });
     },
     fadeOut(seconds = 2) {
@@ -207,25 +237,17 @@ function createMusic(style, options = {}) {
       if (ambient) { ambient.stop(); ambient = null; }
       if (audioEl) {
         const el = audioEl;
-        const startVol = Math.max(0, el.volume);
-        const steps = Math.max(8, Math.round(sec * 20));
-        let i = 0;
-        const timer = setInterval(() => {
-          i += 1;
-          const t = Math.min(1, i / steps);
-          el.volume = Math.max(0, startVol * (1 - t));
-          if (t >= 1) {
-            clearInterval(timer);
-            try { el.pause(); } catch { /* noop */ }
-            el.volume = startVol;
-          }
-        }, (sec * 1000) / steps);
+        rampAudio(0, sec, () => {
+          try { el.pause(); } catch { /* noop */ }
+          el.volume = volume;
+        });
       }
     },
     stop() {
       wantsPlay = false;
+      clearFade();
       if (ambient) { ambient.stop(); ambient = null; }
-      if (audioEl) audioEl.pause();
+      if (audioEl) { audioEl.pause(); audioEl.volume = volume; }
     },
   };
 }
@@ -720,14 +742,13 @@ export function createPlayer(container, item, options = {}) {
   if (item.media && item.media.id) return createUploadedVideoPlayer(container, item, options);
 
   const style = item.style || {};
-  const bodyDuration = clamp(Number(style.duration) || 12, 4, 60);
+
   const INTRO_HOLD = 2.0;
   const INTRO_MOVE = 0.9;
   const BODY_DELAY = 3.0;
   const OUTRO_HOLD = 3.0;
   const OUTRO_MOVE = 0.9;
-  const MUSIC_FADEOUT = 2.5;
-  const duration = INTRO_HOLD + INTRO_MOVE + BODY_DELAY + bodyDuration + OUTRO_HOLD + OUTRO_MOVE + MUSIC_FADEOUT;
+  const MUSIC_FADEOUT = 3.0;
   const effect = normalizeEffect(style.effect);
   const screenFxState = { particles: null, type: '', count: 0, w: 0, h: 0 };
   const textAlign = normalizeAlign(style.align);
@@ -740,6 +761,27 @@ export function createPlayer(container, item, options = {}) {
   let lines = [];
   let lineStanzas = [];
   let layoutRows = [];
+  let lineSchedule = []; // {start, enter, hold, exit, end, stanza, chars}
+  function buildLineSchedule() {
+    lineSchedule = [];
+    const enter = 0.45;
+    const exit = 0.8;
+    const gapBetweenStanzas = 1.0;
+    let t = 0;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (i > 0 && (lineStanzas[i] || 0) !== (lineStanzas[i - 1] || 0)) t += gapBetweenStanzas;
+      const chars = Array.from(String(lines[i] || '').replace(/\s+/g, '')).length;
+      const hold = Math.max(0.6, chars * 0.45);
+      const start = t;
+      const end = start + enter + hold + exit;
+      lineSchedule.push({ start, enter, hold, exit, end, stanza: lineStanzas[i] || 0, chars });
+      t = end;
+    }
+  }
+  function scheduledBodyDuration() {
+    if (!lineSchedule.length) return 4;
+    return Math.max(4, lineSchedule[lineSchedule.length - 1].end);
+  }
   function setBodyText(body) {
     lines = [];
     lineStanzas = [];
@@ -751,20 +793,33 @@ export function createPlayer(container, item, options = {}) {
       const normalized = preserveWhitespace ? raw.replace(/\t/g, '    ') : raw.trim();
       if (!normalized.trim()) {
         if (lines.length) pendingStanzaBreak = true;
-        layoutRows.push({ text: '', visibleIndex: -1 });
         return;
       }
-      if (pendingStanzaBreak) {
+      if (pendingStanzaBreak && lines.length) {
         stanza += 1;
         pendingStanzaBreak = false;
       }
-      const visibleIndex = lines.length;
       lines.push(normalized);
       lineStanzas.push(stanza);
-      layoutRows.push({ text: normalized, visibleIndex });
     });
+    layoutRows = lines.map((line, index) => ({ text: line, visibleIndex: index }));
+    buildLineSchedule();
   }
   setBodyText(item.body);
+  const isSingleLinePlayback = options.singleLine !== false && effect !== 'marquee' && textAlign !== 'pre';
+  const baseBodyDuration = scheduledBodyDuration();
+  const bodyDuration = isSingleLinePlayback
+    ? clamp(Number(style.duration) || baseBodyDuration, 4, 120)
+    : clamp(Number(style.duration) || 12, 4, 120);
+  const scheduleScale = (isSingleLinePlayback && baseBodyDuration > 0) ? (bodyDuration / baseBodyDuration) : 1;
+  function schedAt(i) {
+    const s = lineSchedule[i];
+    if (!s) return null;
+    if (scheduleScale === 1) return s;
+    return { ...s, start: s.start * scheduleScale, enter: s.enter * scheduleScale, hold: s.hold * scheduleScale, exit: s.exit * scheduleScale, end: s.end * scheduleScale };
+  }
+  const duration = INTRO_HOLD + INTRO_MOVE + BODY_DELAY + bodyDuration + OUTRO_HOLD + OUTRO_MOVE + MUSIC_FADEOUT;
+
 
   const backgroundSources = (Array.isArray(style.backgrounds) ? style.backgrounds : [])
     .map((source) => String(source || '').trim())
@@ -824,16 +879,32 @@ export function createPlayer(container, item, options = {}) {
   /** 현재 시간이 속한 연과 그 연의 첫 줄 위치를 찾습니다. */
   function stanzaAt(time) {
     const total = Math.max(bodyDuration, 0.0001);
+    const clampedTime = clamp(time, 0, Math.max(0, total - 0.0001));
+    if (isSingleLinePlayback && lineSchedule.length) {
+      let lineIndex = lineSchedule.length - 1;
+      for (let i = 0; i < lineSchedule.length; i += 1) {
+        const s = schedAt(i);
+        if (clampedTime < s.end || i === lineSchedule.length - 1) { lineIndex = i; break; }
+      }
+      const stanzaIndex = lineStanzas[lineIndex] || 0;
+      let startLine = lineIndex;
+      while (startLine > 0 && (lineStanzas[startLine - 1] || 0) === stanzaIndex) startLine -= 1;
+      let endLine = lineIndex;
+      while (endLine + 1 < lines.length && (lineStanzas[endLine + 1] || 0) === stanzaIndex) endLine += 1;
+      const stanzaStart = schedAt(startLine)?.start ?? 0;
+      const stanzaEnd = schedAt(endLine)?.end ?? (stanzaStart + 1);
+      const perLine = Math.max(0.001, (stanzaEnd - stanzaStart) / Math.max(1, (endLine - startLine + 1)));
+      return { clampedTime, perLine, lineIndex, stanzaIndex, startLine, stanzaStart, stanzaEnd };
+    }
     const count = Math.max(lines.length, 1);
     const perLine = total / count;
-    const clampedTime = clamp(time, 0, Math.max(0, total - 0.0001));
     const lineIndex = clamp(Math.floor(clampedTime / perLine), 0, Math.max(lines.length - 1, 0));
     const stanzaIndex = lineStanzas[lineIndex] || 0;
     let startLine = lineIndex;
     while (startLine > 0 && (lineStanzas[startLine - 1] || 0) === stanzaIndex) startLine -= 1;
-    return { clampedTime, perLine, lineIndex, stanzaIndex, startLine };
+    const stanzaStart = startLine * perLine;
+    return { clampedTime, perLine, lineIndex, stanzaIndex, startLine, stanzaStart, stanzaEnd: stanzaStart + perLine };
   }
-
   /**
    * 현재 그려야 할 배경과 페이드 전환 정보를 돌려줍니다.
    * 빈 줄로 연이 바뀌면 이전 배경에서 다음 배경으로 크로스페이드하고,
@@ -845,19 +916,21 @@ export function createPlayer(container, item, options = {}) {
     if (!lines.length) return { index: 0, previousIndex: -1, progress: 1 };
 
     const bodyTime = clamp(time - (INTRO_HOLD + INTRO_MOVE + BODY_DELAY), 0, bodyDuration);
-    const { clampedTime, perLine, stanzaIndex, startLine } = stanzaAt(bodyTime);
+    const st = stanzaAt(bodyTime);
+    const { clampedTime, perLine, stanzaIndex, startLine } = st;
+    const stanzaStart = Number.isFinite(st.stanzaStart) ? st.stanzaStart : (startLine * perLine);
     const index = stanzaIndex % count;
-    const fadeDuration = Math.min(BACKGROUND_FADE_SECONDS, perLine * 0.5);
+    const fadeDuration = Math.min(BACKGROUND_FADE_SECONDS, perLine * 0.5, 1.2);
 
     if (startLine > 0) {
-      const sinceStanzaStart = clampedTime - startLine * perLine;
+      const sinceStanzaStart = clampedTime - stanzaStart;
       if (sinceStanzaStart < fadeDuration) {
         const previousIndex = (lineStanzas[startLine - 1] || 0) % count;
         if (previousIndex !== index) {
           return {
             index,
             previousIndex,
-            progress: clamp(sinceStanzaStart / fadeDuration, 0, 1),
+            progress: clamp(sinceStanzaStart / Math.max(0.001, fadeDuration), 0, 1),
           };
         }
       }
@@ -867,7 +940,7 @@ export function createPlayer(container, item, options = {}) {
         return {
           index,
           previousIndex,
-          progress: clamp(clampedTime / fadeDuration, 0, 1),
+          progress: clamp(clampedTime / Math.max(0.001, fadeDuration), 0, 1),
         };
       }
     }
@@ -1347,29 +1420,39 @@ export function createPlayer(container, item, options = {}) {
       ctx.clip();
     }
 
-    const activeLineIndex = isSingleLine
-      ? clamp(Math.floor(clamp(time, 0, Math.max(0, duration - 0.0001)) / perLine), 0, lines.length - 1)
-      : -1;
+    let activeLineIndex = -1;
+    if (isSingleLine) {
+      if (isSingleLinePlayback && lineSchedule.length) {
+        activeLineIndex = lineSchedule.findIndex((_, i) => { const s = schedAt(i); return time < s.end || i === lineSchedule.length - 1; });
+        if (activeLineIndex < 0) activeLineIndex = lineSchedule.length - 1;
+      } else {
+        activeLineIndex = clamp(Math.floor(clamp(time, 0, Math.max(0, duration - 0.0001)) / perLine), 0, lines.length - 1);
+      }
+    }
 
     layoutRows.forEach((row, rowIndex) => {
       if (row.visibleIndex < 0 || !row.text) return;
       const line = row.text;
       const index = row.visibleIndex;
       if (isSingleLine && index !== activeLineIndex) return;
-      const lineStart = index * perLine;
+      const sched = (isSingleLinePlayback && lineSchedule[index]) ? schedAt(index) : null;
+      const lineStart = sched ? sched.start : (index * perLine);
+      const lineEnd = sched ? sched.end : (lineStart + perLine);
       const t = time - lineStart;
       if (!isMarquee && t < 0) return;
+      if (!isMarquee && !isSingleLine && t > perLine) return;
+      if (isSingleLine && sched && time > lineEnd + 0.001) return;
 
       const baseY = isSingleLine
         ? bodyAreaTop + availableHeight / 2
         : startY + rowIndex * lineHeight + marqueeOffset;
-      const animDuration = isSingleLine ? Math.min(perLine * 0.15, 0.6) : perLine;
+      const animDuration = sched ? sched.enter : (isSingleLine ? Math.min(perLine * 0.15, 0.6) : perLine);
       const progress = (factor) => clamp(t / Math.max(0.001, animDuration * factor), 0, 1);
       const e = easeOutCubic(progress(isSingleLine ? 1 : 0.72));
-      const lineRatio = clamp(t / Math.max(0.001, perLine), 0, 1);
-      // 한 줄 표시: 중앙에 나타난 뒤 2초 정지, 이후 2초 동안 위로 올라가며 페이드아웃
-      const singleExitSec = isSingleLine ? Math.min(2, perLine * 0.5) : 0;
-      const singleHoldSec = isSingleLine ? Math.max(0, perLine - singleExitSec) : 0;
+      const lineRatio = clamp(t / Math.max(0.001, (sched ? (sched.enter + sched.hold + sched.exit) : perLine)), 0, 1);
+      // appear -> hold(chars*0.25) -> fade out upward
+      const singleExitSec = isSingleLine ? (sched ? sched.exit : Math.min(2, perLine * 0.5)) : 0;
+      const singleHoldSec = isSingleLine ? (sched ? (sched.enter + sched.hold) : Math.max(0, perLine - singleExitSec)) : 0;
       const singleExitProgress = isSingleLine
         ? clamp((t - singleHoldSec) / Math.max(0.001, singleExitSec), 0, 1)
         : 0;
@@ -1659,12 +1742,20 @@ export function createPlayer(container, item, options = {}) {
       if (loopEnabled) {
         wrapFadeActive = true;
         elapsed = nextElapsed % duration;
-        musicStarted = false;
-        musicFadingOut = false;
+        if (musicFadingOut) { music.stop(); musicStarted = false; musicFadingOut = false; }
+        // music restarts on intro hold timing
       } else {
         elapsed = Math.max(0, duration - 0.0001);
         drawFrame(elapsed);
-        pause();
+        playing = false;
+        cancelAnimationFrame(raf);
+        pauseBackgroundVideos();
+        if (musicFadingOut) { /* let fadeout finish naturally */ } else { music.stop(); musicStarted = false; }
+        if (controller) {
+          controller.updatePlayButton();
+          controller.updateTimeline();
+          controller.clearHideTimer();
+        }
         return;
       }
     } else {

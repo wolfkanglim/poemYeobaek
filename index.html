@@ -295,8 +295,11 @@
                     <button class="segmented__btn is-active" type="button" data-publish-type="video">랜드스테이프    ||    발 유튜브영상 (Landscape)</button>
                   </div>
                 </div>
-                <label class="compose-field compose-field--wide">
-                  <span>발행할 시 본문</span>
+                                <label class="compose-field compose-field--wide">
+                  <div class="compose-body-head">
+                    <span>발행할 시 본문</span>
+                    <span class="compose-body-stats muted small" id="compose-body-stats" aria-live="polite">0연 0줄 0자</span>
+                  </div>
                   <textarea id="compose-body" rows="7" spellcheck="false" placeholder="여기에 시 본문을 입력하면 미리보기와 영상에 실시간으로 반영됩니다."></textarea>
                 </label>
                 <div class="compose-field-row">
@@ -519,10 +522,15 @@
                     <option value="curtain">22. 좌우 열림</option>
                   </select>
                 </label>
-                <label class="compose-field">
-                  <span>재생 시간(초)</span>
-                  <input id="compose-duration" type="number" min="4" max="60" value="12" />
-                </label>
+                <div class="compose-field">
+                  <span>재생 시간(초) <small class="muted" id="compose-duration-total">(총 0.0초)</small></span>
+                  <div class="compose-duration-row">
+                    <button type="button" class="btn btn--ghost btn--sm compose-duration-btn" id="compose-duration-faster" aria-label="빠르게" title="빠르게 (-0.1초)">빠르게 −</button>
+                    <input id="compose-duration" type="number" min="4" max="120" step="0.1" value="12" />
+                    <button type="button" class="btn btn--ghost btn--sm compose-duration-btn" id="compose-duration-slower" aria-label="느리게" title="느리게 (+0.1초)">느리게 +</button>
+                  </div>
+                  <span class="compose-field__hint muted small">본문 글자 수 기준(4자/초) 자동 계산, ±0.1초 조절</span>
+                </div>
                 <label class="compose-field">
                   <span>배경 그림 프리셋</span>
                   <select id="compose-bg-preset"></select>

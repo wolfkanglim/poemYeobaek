@@ -187,7 +187,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     particleSelect, particleCountInput, particleCountValue, particleDirectionSelect, particleSpeedInput, particleSpeedValue,
     musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
     fontSelect, alignButtons, titleSizeSelect, authorSizeSelect, bodySizeSelect,
-    borderSelect, effectSelect, durationInput, typeButtons,
+    borderSelect, effectSelect, durationInput, durationTotal, durationFasterBtn, durationSlowerBtn, bodyStats, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, downloadBtn, resetBtn,
   } = elements;
 
@@ -875,6 +875,72 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (particleSpeedValue && particleSpeedInput) particleSpeedValue.textContent = Number(normalizeParticleSpeed(particleSpeedInput.value)).toFixed(1);
   }
 
+  const PLAY_INTRO_HOLD = 2.0;
+  const PLAY_INTRO_MOVE = 0.9;
+  const PLAY_BODY_DELAY = 3.0;
+  const PLAY_OUTRO_HOLD = 3.0;
+  const PLAY_OUTRO_MOVE = 0.9;
+  const PLAY_MUSIC_FADEOUT = 3.0;
+  const PLAY_FIXED_EXTRA = PLAY_INTRO_HOLD + PLAY_INTRO_MOVE + PLAY_BODY_DELAY + PLAY_OUTRO_HOLD + PLAY_OUTRO_MOVE + PLAY_MUSIC_FADEOUT;
+
+  function calcBodyDurationFromText(text) {
+    const rawLines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    const lines = [];
+    let stanza = 0;
+    let pendingBreak = false;
+    rawLines.forEach((raw) => {
+      const normalized = raw.trim();
+      if (!normalized) { if (lines.length) pendingBreak = true; return; }
+      if (pendingBreak && lines.length) { stanza += 1; pendingBreak = false; }
+      lines.push({ text: normalized, stanza });
+    });
+    if (!lines.length) return 12;
+    const enter = 0.45;
+    const exit = 0.8;
+    const gapBetweenStanzas = 1.0;
+    let t = 0;
+    lines.forEach((line, i) => {
+      if (i > 0 && line.stanza !== lines[i - 1].stanza) t += gapBetweenStanzas;
+      const chars = line.text.replace(/\s+/g, '').length;
+      const hold = Math.max(0.6, chars * 0.45);
+      t += enter + hold + exit;
+    });
+    return Math.min(120, Math.max(4, Math.round(t * 10) / 10));
+  }
+
+  function syncDurationTotal() {
+    if (!durationTotal || !durationInput) return;
+    const body = Math.min(120, Math.max(4, Number(durationInput.value) || 12));
+    const total = Math.round((body + PLAY_FIXED_EXTRA) * 10) / 10;
+    durationTotal.textContent = `(총 ${total.toFixed(1)}초)`;
+  }
+
+  function setDurationValue(value) {
+    if (!durationInput) return;
+    const next = Math.min(120, Math.max(4, Math.round((Number(value) || 12) * 10) / 10));
+    durationInput.value = String(next.toFixed(1)).replace(/\.0$/, '');
+    syncDurationTotal();
+  }
+
+  function autoSetDurationFromBody() {
+    if (!durationInput) return;
+    const text = bodyInput ? bodyInput.value : currentBody();
+    setDurationValue(calcBodyDurationFromText(text));
+  }
+
+  function syncBodyStats() {
+    if (!bodyStats) return;
+    const text = bodyInput ? String(bodyInput.value || '') : currentBody();
+    const linesAll = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    const nonEmptyLines = linesAll.filter((line) => line.trim().length > 0).length;
+    const chars = String(text || '').replace(/\s+/g, '').length;
+    let stanzas = 0;
+    if (text.trim()) {
+      stanzas = String(text || '').replace(/\r\n/g, '\n').trim().split(/\n\s*\n+/).filter((part) => part.trim().length > 0).length;
+    }
+    bodyStats.textContent = `${stanzas}연 ${nonEmptyLines}줄 ${chars}자`;
+  }
+
   function readForm() {
     const manualBackground = backgroundInput.value.trim();
     const sequence = orderedBackgrounds();
@@ -889,7 +955,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       music: selectedMusic,
       border: borderSelect.value || DEFAULT_STYLE.border,
       effect: effectSelect.value || DEFAULT_STYLE.effect,
-      duration: Math.min(60, Math.max(4, Number(durationInput.value) || 12)),
+      duration: Math.min(120, Math.max(4, Math.round((Number(durationInput.value) || 12) * 10) / 10)),
       particle: normalizeParticle(particleSelect?.value || DEFAULT_STYLE.particle),
       particleCount: normalizeParticleCount(particleCountInput?.value ?? DEFAULT_STYLE.particleCount),
       particleDirection: normalizeParticleDirection(particleDirectionSelect?.value || DEFAULT_STYLE.particleDirection),
@@ -974,6 +1040,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     borderSelect.value = form.style?.border || DEFAULT_STYLE.border;
     effectSelect.value = normalizeEffect(form.style?.effect);
     durationInput.value = form.style?.duration || DEFAULT_STYLE.duration;
+    syncDurationTotal();
     if (particleSelect) particleSelect.value = normalizeParticle(form.style?.particle || DEFAULT_STYLE.particle);
     if (particleCountInput) particleCountInput.value = String(normalizeParticleCount(form.style?.particleCount ?? DEFAULT_STYLE.particleCount));
     if (particleDirectionSelect) particleDirectionSelect.value = normalizeParticleDirection(form.style?.particleDirection || DEFAULT_STYLE.particleDirection);
@@ -981,6 +1048,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     syncParticleLabels();
     typeButtons.forEach((button) => button.classList.toggle('is-active', button.dataset.publishType === form.type));
     syncBackgroundThumbs();
+    syncBodyStats();
   }
 
   /** CSS 변수 안의 상대 경로는 문서가 아니라 CSS 파일 기준으로 풀리므로 절대 URL로 바꿉니다. */
@@ -1698,6 +1766,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const next = String(text || '');
     if (bodyInput.value === next) return;
     bodyInput.value = next;
+    autoSetDurationFromBody();
+    syncBodyStats();
     schedulePreview();
   }
 
@@ -1762,6 +1832,22 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     control.addEventListener('change', syncParticleLabels);
   });
   syncParticleLabels();
+
+  if (durationFasterBtn && durationInput) durationFasterBtn.addEventListener('click', () => {
+    setDurationValue((Number(durationInput.value) || 12) - 0.1);
+    schedulePreview();
+  });
+  if (durationSlowerBtn && durationInput) durationSlowerBtn.addEventListener('click', () => {
+    setDurationValue((Number(durationInput.value) || 12) + 0.1);
+    schedulePreview();
+  });
+  if (durationInput) {
+    durationInput.addEventListener('input', syncDurationTotal);
+    durationInput.addEventListener('change', () => { setDurationValue(durationInput.value); schedulePreview(); });
+  }
+  if (bodyInput) {
+    bodyInput.addEventListener('input', () => { autoSetDurationFromBody(); syncBodyStats(); schedulePreview(); });
+  }
   [musicSelect, musicInput].filter(Boolean).forEach((control) => {
     control.addEventListener('input', syncMusicLabel);
     control.addEventListener('change', syncMusicLabel);
@@ -1909,7 +1995,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     bodySizeSelect.value = '';
     borderSelect.value = DEFAULT_STYLE.border;
     effectSelect.value = DEFAULT_STYLE.effect;
-    durationInput.value = DEFAULT_STYLE.duration;
+    autoSetDurationFromBody();
     if (particleSelect) particleSelect.value = DEFAULT_STYLE.particle;
     if (particleCountInput) particleCountInput.value = String(DEFAULT_STYLE.particleCount);
     if (particleDirectionSelect) particleDirectionSelect.value = DEFAULT_STYLE.particleDirection;
@@ -1929,6 +2015,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     selectedThumbValue = first ? first.value : '';
 
     renderBackgroundThumbs();
+    syncBodyStats();
     renderPreview();
   }
 

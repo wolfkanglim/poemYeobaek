@@ -1669,6 +1669,11 @@ kbd {
 .compose-size { display: grid; gap: 4px; }
 .compose-size > span { font-size: 0.72rem; color: var(--dim); }
 .compose-size select { padding: 8px 10px; }
+.compose-duration-row { display: flex; gap: 8px; align-items: center; }
+.compose-duration-row input { flex: 1; min-width: 0; text-align: center; }
+.compose-duration-btn { flex: none; white-space: nowrap; min-width: 72px; }
+.compose-body-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.compose-body-stats { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .compose-particle-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(120px, 1fr) minmax(110px, 0.8fr) minmax(120px, 1fr); gap: 10px; align-items: end; }
 .compose-particle-control { display: grid; gap: 4px; min-width: 0; }
 .compose-particle-control > span { font-size: 0.72rem; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
