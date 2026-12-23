@@ -201,6 +201,27 @@ function createMusic(style, options = {}) {
         if (wantsPlay) playAudio();
       }).catch(() => { resolving = false; });
     },
+    fadeOut(seconds = 2) {
+      wantsPlay = false;
+      const sec = Math.max(0.2, Number(seconds) || 2);
+      if (ambient) { ambient.stop(); ambient = null; }
+      if (audioEl) {
+        const el = audioEl;
+        const startVol = Math.max(0, el.volume);
+        const steps = Math.max(8, Math.round(sec * 20));
+        let i = 0;
+        const timer = setInterval(() => {
+          i += 1;
+          const t = Math.min(1, i / steps);
+          el.volume = Math.max(0, startVol * (1 - t));
+          if (t >= 1) {
+            clearInterval(timer);
+            try { el.pause(); } catch { /* noop */ }
+            el.volume = startVol;
+          }
+        }, (sec * 1000) / steps);
+      }
+    },
     stop() {
       wantsPlay = false;
       if (ambient) { ambient.stop(); ambient = null; }
@@ -544,7 +565,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   stage.className = 'poem-player-stage';
   const video = document.createElement('video');
   video.className = 'poem-video';
-  let loopEnabled = options.loop !== false;
+  let loopEnabled = options.loop === true;
   video.loop = loopEnabled;
   video.playsInline = true;
   video.preload = 'metadata';
@@ -699,7 +720,14 @@ export function createPlayer(container, item, options = {}) {
   if (item.media && item.media.id) return createUploadedVideoPlayer(container, item, options);
 
   const style = item.style || {};
-  const duration = clamp(Number(style.duration) || 12, 4, 60);
+  const bodyDuration = clamp(Number(style.duration) || 12, 4, 60);
+  const INTRO_HOLD = 2.0;
+  const INTRO_MOVE = 0.9;
+  const BODY_DELAY = 3.0;
+  const OUTRO_HOLD = 3.0;
+  const OUTRO_MOVE = 0.9;
+  const MUSIC_FADEOUT = 2.5;
+  const duration = INTRO_HOLD + INTRO_MOVE + BODY_DELAY + bodyDuration + OUTRO_HOLD + OUTRO_MOVE + MUSIC_FADEOUT;
   const effect = normalizeEffect(style.effect);
   const screenFxState = { particles: null, type: '', count: 0, w: 0, h: 0 };
   const textAlign = normalizeAlign(style.align);
@@ -763,11 +791,13 @@ export function createPlayer(container, item, options = {}) {
   let cssHeight = 1;
   let playing = false;
   let muted = options.muted !== false;
-  let loopEnabled = true;
+  let loopEnabled = options.loop === true;
   let elapsed = 0;
   let lastTs = null;
   let raf = 0;
   const music = createMusic(style);
+  let musicStarted = false;
+  let musicFadingOut = false;
   let observer = null;
   let resizeHandler = null;
   let destroyed = false;
@@ -793,9 +823,11 @@ export function createPlayer(container, item, options = {}) {
 
   /** 현재 시간이 속한 연과 그 연의 첫 줄 위치를 찾습니다. */
   function stanzaAt(time) {
-    const perLine = duration / lines.length;
-    const clampedTime = clamp(time, 0, Math.max(0, duration - 0.0001));
-    const lineIndex = clamp(Math.floor(clampedTime / perLine), 0, lines.length - 1);
+    const total = Math.max(bodyDuration, 0.0001);
+    const count = Math.max(lines.length, 1);
+    const perLine = total / count;
+    const clampedTime = clamp(time, 0, Math.max(0, total - 0.0001));
+    const lineIndex = clamp(Math.floor(clampedTime / perLine), 0, Math.max(lines.length - 1, 0));
     const stanzaIndex = lineStanzas[lineIndex] || 0;
     let startLine = lineIndex;
     while (startLine > 0 && (lineStanzas[startLine - 1] || 0) === stanzaIndex) startLine -= 1;
@@ -812,7 +844,8 @@ export function createPlayer(container, item, options = {}) {
     if (!count) return { index: -1, previousIndex: -1, progress: 1 };
     if (!lines.length) return { index: 0, previousIndex: -1, progress: 1 };
 
-    const { clampedTime, perLine, stanzaIndex, startLine } = stanzaAt(time);
+    const bodyTime = clamp(time - (INTRO_HOLD + INTRO_MOVE + BODY_DELAY), 0, bodyDuration);
+    const { clampedTime, perLine, stanzaIndex, startLine } = stanzaAt(bodyTime);
     const index = stanzaIndex % count;
     const fadeDuration = Math.min(BACKGROUND_FADE_SECONDS, perLine * 0.5);
 
@@ -923,7 +956,8 @@ export function createPlayer(container, item, options = {}) {
     drawFrame(elapsed);
   }
 
-  function drawFrame(time) {
+  function drawFrame(rawTime) {
+    let time = rawTime;
     if (!ctx) return;
     const w = cssWidth;
     const h = cssHeight;
@@ -967,7 +1001,18 @@ export function createPlayer(container, item, options = {}) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const titleSize = resolveFontSize(style.titleSize, Math.max(15, Math.round(w * 0.032)));
-    const titleY = Math.max(42, h * 0.12);
+    const authorSize = resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)));
+    const topTitleY = Math.max(42, h * 0.12);
+    const groupGap = titleSize * 1.35;
+    const groupHeight = author ? (groupGap + authorSize * 0.5) : (titleSize * 0.5);
+    const centerTitleY = (h / 2) - (groupHeight / 2);
+
+    const introP = clamp((time - INTRO_HOLD) / Math.max(INTRO_MOVE, 0.0001), 0, 1);
+    const outroStart = INTRO_HOLD + INTRO_MOVE + BODY_DELAY + bodyDuration + OUTRO_HOLD;
+    const outroP = clamp((time - outroStart) / Math.max(OUTRO_MOVE, 0.0001), 0, 1);
+    const titleMix = clamp(Math.max(1 - easeOutCubic(introP), easeOutCubic(outroP)), 0, 1); // 1=center, 0=top
+    const titleY = topTitleY + (centerTitleY - topTitleY) * titleMix;
+
     const headerMaxWidth = w - 80;
     ctx.font = `600 ${titleSize}px ${fontFamily}`;
     const titleWidth = Math.min(ctx.measureText(title).width, headerMaxWidth);
@@ -977,8 +1022,7 @@ export function createPlayer(container, item, options = {}) {
     ctx.fillText(title, w / 2, titleY, headerMaxWidth);
     clearTextShadow(ctx);
 
-    const authorSize = resolveFontSize(style.authorSize, Math.max(10, Math.round(w * 0.019)));
-    const authorY = titleY + titleSize * 1.35;
+    const authorY = titleY + groupGap;
     const headerBottom = author
       ? authorY + authorSize / 2
       : titleY + titleSize / 2;
@@ -1010,6 +1054,10 @@ export function createPlayer(container, item, options = {}) {
       return;
     }
 
+    const bodyTime = rawTime - (INTRO_HOLD + INTRO_MOVE + BODY_DELAY);
+    const bodyVisible = bodyTime >= 0 && bodyTime < (bodyDuration + OUTRO_HOLD);
+    if (bodyVisible) {
+    time = clamp(bodyTime, 0, Math.max(0, bodyDuration - 0.0001));
     const isMarquee = effect === 'marquee';
     const isSingleLine = options.singleLine !== false
       && !isMarquee
@@ -1588,13 +1636,16 @@ export function createPlayer(container, item, options = {}) {
     });
 
     if (isMarquee) ctx.restore();
+    }
 
     // 화면 입자 효과(스크린 FX)
-    drawScreenFx(ctx, w, h, time * 1000, style, screenFxState);
+    drawScreenFx(ctx, w, h, rawTime * 1000, style, screenFxState);
   }
 
   function startAudio() {
-    if (!playing || muted) return;
+    if (!playing || muted || musicStarted) return;
+    if (elapsed < INTRO_HOLD) return;
+    musicStarted = true;
     music.start();
   }
 
@@ -1608,6 +1659,8 @@ export function createPlayer(container, item, options = {}) {
       if (loopEnabled) {
         wrapFadeActive = true;
         elapsed = nextElapsed % duration;
+        musicStarted = false;
+        musicFadingOut = false;
       } else {
         elapsed = Math.max(0, duration - 0.0001);
         drawFrame(elapsed);
@@ -1616,6 +1669,12 @@ export function createPlayer(container, item, options = {}) {
       }
     } else {
       elapsed = nextElapsed;
+    }
+    if (!musicStarted && elapsed >= INTRO_HOLD && playing && !muted) startAudio();
+    const fadeStart = INTRO_HOLD + INTRO_MOVE + BODY_DELAY + bodyDuration + OUTRO_HOLD + OUTRO_MOVE;
+    if (!musicFadingOut && musicStarted && elapsed >= fadeStart) {
+      musicFadingOut = true;
+      music.fadeOut(MUSIC_FADEOUT);
     }
     drawFrame(elapsed);
     if (controller) controller.updateTimeline();
@@ -1627,6 +1686,12 @@ export function createPlayer(container, item, options = {}) {
     if (elapsed >= duration - 0.01) {
       elapsed = 0;
       wrapFadeActive = false;
+      musicStarted = false;
+      musicFadingOut = false;
+    }
+    if (elapsed < INTRO_HOLD) {
+      musicStarted = false;
+      musicFadingOut = false;
     }
     playing = true;
     lastTs = null;
@@ -1643,6 +1708,8 @@ export function createPlayer(container, item, options = {}) {
     playing = false;
     cancelAnimationFrame(raf);
     music.stop();
+    musicStarted = false;
+    musicFadingOut = false;
     pauseBackgroundVideos();
     if (controller) {
       controller.updatePlayButton();
@@ -1654,6 +1721,17 @@ export function createPlayer(container, item, options = {}) {
   function seekTo(time) {
     wrapFadeActive = false;
     elapsed = clamp(Number(time) || 0, 0, Math.max(0, duration - 0.01));
+    const fadeStart = INTRO_HOLD + INTRO_MOVE + BODY_DELAY + bodyDuration + OUTRO_HOLD + OUTRO_MOVE;
+    if (elapsed < INTRO_HOLD) {
+      musicStarted = false;
+      musicFadingOut = false;
+    } else if (elapsed < fadeStart) {
+      if (musicFadingOut) {
+        music.stop();
+        musicStarted = false;
+      }
+      musicFadingOut = false;
+    }
     drawFrame(elapsed);
     if (controller) controller.updateTimeline();
   }
@@ -1662,8 +1740,12 @@ export function createPlayer(container, item, options = {}) {
     const next = Boolean(value);
     const changed = next !== muted;
     muted = next;
-    if (muted) music.stop();
-    else startAudio();
+    if (muted) {
+      music.stop();
+      musicStarted = false;
+    } else {
+      startAudio();
+    }
     if (controller) controller.updateMuteButton();
     if (changed && typeof options.onMuteChange === 'function') options.onMuteChange(muted);
     return muted;
