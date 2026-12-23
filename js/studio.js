@@ -1,10 +1,12 @@
 /* 숨김 스튜디오 — 잠금 해제, 발행 설정, 실시간 미리보기, 로컬 발행 */
 
 import { createPlayer, createAmbient } from './player.js';
+import { mountScreenFx } from './screenfx.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
 import {
   publishCatalog, downloadCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
   loadSavedAuthor, saveAuthor, DEFAULT_STYLE, DEFAULT_BACKGROUND_URL,
+  normalizeParticle, normalizeParticleDirection, normalizeParticleCount, normalizeParticleSpeed,
 } from './data.js';
 import {
   saveBackgroundFile, deleteBackgroundFile, resolveBackgroundThumb,
@@ -182,6 +184,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     lockPanel, body, status, unlockForm, passcode, lockBtn,
     titleInput, authorInput, bodyInput, dateInput, placeInput, genreDropdown, quoteInput, authorSaveBtn, newWriteBtn,
     backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn, backgroundClearBtn,
+    particleSelect, particleCountInput, particleCountValue, particleDirectionSelect, particleSpeedInput, particleSpeedValue,
     musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
     fontSelect, alignButtons, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, typeButtons,
@@ -219,6 +222,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let previewControllerFrame = 0;
   let previewEffectFrame = 0;
   let portraitEffect = null;
+  let previewScreenFx = null;
 
   /** audios 폴더 파일 → 기기에서 업로드한 음악 → 합성 음악 → 배경음악 없음 순서의 목록. */
   function musicPresetList() {
@@ -866,6 +870,11 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     genreCustomInput.focus();
   }
 
+  function syncParticleLabels() {
+    if (particleCountValue && particleCountInput) particleCountValue.textContent = String(normalizeParticleCount(particleCountInput.value));
+    if (particleSpeedValue && particleSpeedInput) particleSpeedValue.textContent = Number(normalizeParticleSpeed(particleSpeedInput.value)).toFixed(1);
+  }
+
   function readForm() {
     const manualBackground = backgroundInput.value.trim();
     const sequence = orderedBackgrounds();
@@ -881,6 +890,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       border: borderSelect.value || DEFAULT_STYLE.border,
       effect: effectSelect.value || DEFAULT_STYLE.effect,
       duration: Math.min(60, Math.max(4, Number(durationInput.value) || 12)),
+      particle: normalizeParticle(particleSelect?.value || DEFAULT_STYLE.particle),
+      particleCount: normalizeParticleCount(particleCountInput?.value ?? DEFAULT_STYLE.particleCount),
+      particleDirection: normalizeParticleDirection(particleDirectionSelect?.value || DEFAULT_STYLE.particleDirection),
+      particleSpeed: normalizeParticleSpeed(particleSpeedInput?.value ?? DEFAULT_STYLE.particleSpeed),
     };
     const titleSize = sizeValue(titleSizeSelect);
     const authorSize = sizeValue(authorSizeSelect);
@@ -961,6 +974,11 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     borderSelect.value = form.style?.border || DEFAULT_STYLE.border;
     effectSelect.value = normalizeEffect(form.style?.effect);
     durationInput.value = form.style?.duration || DEFAULT_STYLE.duration;
+    if (particleSelect) particleSelect.value = normalizeParticle(form.style?.particle || DEFAULT_STYLE.particle);
+    if (particleCountInput) particleCountInput.value = String(normalizeParticleCount(form.style?.particleCount ?? DEFAULT_STYLE.particleCount));
+    if (particleDirectionSelect) particleDirectionSelect.value = normalizeParticleDirection(form.style?.particleDirection || DEFAULT_STYLE.particleDirection);
+    if (particleSpeedInput) particleSpeedInput.value = String(normalizeParticleSpeed(form.style?.particleSpeed ?? DEFAULT_STYLE.particleSpeed));
+    syncParticleLabels();
     typeButtons.forEach((button) => button.classList.toggle('is-active', button.dataset.publishType === form.type));
     syncBackgroundThumbs();
   }
@@ -998,7 +1016,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     let requiredHeight = 0;
     const frame = preview.querySelector('.studio-frame');
     if (frame) {
-      const children = Array.from(frame.children).filter((child) => child.offsetHeight > 0);
+      const children = Array.from(frame.children)
+        .filter((child) => !child.classList.contains('screen-fx-canvas'))
+        .filter((child) => child.offsetHeight > 0);
       const contentHeight = children.reduce((sum, child) => sum + child.offsetHeight, 0)
         + Math.max(0, children.length - 1) * 18;
       requiredHeight = contentHeight + 68 + 12;
@@ -1581,6 +1601,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
     stopPreviewController();
     stopPortraitEffect();
+    if (previewScreenFx) { previewScreenFx.destroy(); previewScreenFx = null; }
     if (previewPlayer) { previewPlayer.destroy(); previewPlayer = null; }
     preview.replaceChildren();
     renderedPreviewForm = form;
@@ -1657,6 +1678,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     preview.appendChild(canvas);
     sizePreview(form);
     initPortraitEffect(frame, form);
+    previewScreenFx = mountScreenFx(frame, form.style);
     mountPreviewController(preview);
   }
 
@@ -1730,10 +1752,16 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput,
     backgroundInput, musicSelect, musicInput,
+    particleSelect, particleCountInput, particleDirectionSelect, particleSpeedInput,
   ].filter(Boolean).forEach((control) => {
     control.addEventListener('input', schedulePreview);
     control.addEventListener('change', schedulePreview);
   });
+  [particleCountInput, particleSpeedInput].filter(Boolean).forEach((control) => {
+    control.addEventListener('input', syncParticleLabels);
+    control.addEventListener('change', syncParticleLabels);
+  });
+  syncParticleLabels();
   [musicSelect, musicInput].filter(Boolean).forEach((control) => {
     control.addEventListener('input', syncMusicLabel);
     control.addEventListener('change', syncMusicLabel);
@@ -1882,6 +1910,11 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     borderSelect.value = DEFAULT_STYLE.border;
     effectSelect.value = DEFAULT_STYLE.effect;
     durationInput.value = DEFAULT_STYLE.duration;
+    if (particleSelect) particleSelect.value = DEFAULT_STYLE.particle;
+    if (particleCountInput) particleCountInput.value = String(DEFAULT_STYLE.particleCount);
+    if (particleDirectionSelect) particleDirectionSelect.value = DEFAULT_STYLE.particleDirection;
+    if (particleSpeedInput) particleSpeedInput.value = String(DEFAULT_STYLE.particleSpeed);
+    syncParticleLabels();
     musicSelect.value = '';
     syncMusicLabel();
     typeButtons.forEach((button) => {

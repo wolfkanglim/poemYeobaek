@@ -1,6 +1,7 @@
 /* 시 영상 플레이어 — 캔버스 2D 시 영상과 업로드한 로컬 동영상을 같은 API로 재생합니다. */
 
 import { getVideoUrl, resolveBackgroundSource, resolveAudioSource, isCustomAudio } from './media.js';
+import { drawScreenFx } from './screenfx.js';
 
 const FONT_FAMILIES = {
   serif: '"Noto Serif KR", Georgia, serif',
@@ -700,6 +701,7 @@ export function createPlayer(container, item, options = {}) {
   const style = item.style || {};
   const duration = clamp(Number(style.duration) || 12, 4, 60);
   const effect = normalizeEffect(style.effect);
+  const screenFxState = { particles: null, type: '', count: 0, w: 0, h: 0 };
   const textAlign = normalizeAlign(style.align);
   const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
   let title = String(item.title || '제목 없는 시');
@@ -1586,6 +1588,9 @@ export function createPlayer(container, item, options = {}) {
     });
 
     if (isMarquee) ctx.restore();
+
+    // 화면 입자 효과(스크린 FX)
+    drawScreenFx(ctx, w, h, time * 1000, style, screenFxState);
   }
 
   function startAudio() {

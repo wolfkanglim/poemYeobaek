@@ -21,6 +21,10 @@ export const DEFAULT_STYLE = {
   border: 'thin',
   effect: 'fadeUp',
   duration: 12,
+  particle: 'none',
+  particleCount: 30,
+  particleSpeed: 1,
+  particleDirection: 'down',
 };
 
 /** 업로드 영상의 기본 배경 음악 — 소리가 없는 영상도 비지 않도록 잔잔한 합성 음악을 켭니다. */
@@ -70,6 +74,31 @@ function normalizeAlign(value) {
   return VALID_ALIGNS.has(name) ? name : 'center';
 }
 
+const VALID_PARTICLES = new Set(['none', 'stars', 'snow', 'rain', 'fireflies', 'dust', 'petals', 'leaves', 'falling', 'hearts', 'bubbles']);
+const VALID_PARTICLE_DIRECTIONS = new Set(['down', 'up', 'left', 'right', 'drift']);
+
+export function normalizeParticle(value) {
+  const name = String(value || '').trim();
+  return VALID_PARTICLES.has(name) ? name : 'none';
+}
+
+export function normalizeParticleDirection(value) {
+  const name = String(value || '').trim();
+  return VALID_PARTICLE_DIRECTIONS.has(name) ? name : 'down';
+}
+
+export function normalizeParticleCount(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 30;
+  return Math.min(120, Math.max(5, Math.round(n)));
+}
+
+export function normalizeParticleSpeed(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(3, Math.max(0.2, Math.round(n * 10) / 10));
+}
+
 function normalizeItem(item, index) {
   if (!item || typeof item !== 'object') return null;
   const media = normalizeMedia(item.media);
@@ -93,6 +122,10 @@ function normalizeItem(item, index) {
       ...DEFAULT_STYLE,
       ...(item.style || {}),
       align: normalizeAlign(item.style && item.style.align),
+      particle: normalizeParticle((item.style && item.style.particle) || DEFAULT_STYLE.particle),
+      particleCount: normalizeParticleCount((item.style && item.style.particleCount) ?? DEFAULT_STYLE.particleCount),
+      particleSpeed: normalizeParticleSpeed((item.style && item.style.particleSpeed) ?? DEFAULT_STYLE.particleSpeed),
+      particleDirection: normalizeParticleDirection((item.style && item.style.particleDirection) || DEFAULT_STYLE.particleDirection),
     },
     ...(media ? { media } : {}),
   };

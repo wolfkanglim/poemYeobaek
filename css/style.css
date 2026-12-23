@@ -1669,6 +1669,14 @@ kbd {
 .compose-size { display: grid; gap: 4px; }
 .compose-size > span { font-size: 0.72rem; color: var(--dim); }
 .compose-size select { padding: 8px 10px; }
+.compose-particle-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(120px, 1fr) minmax(110px, 0.8fr) minmax(120px, 1fr); gap: 10px; align-items: end; }
+.compose-particle-control { display: grid; gap: 4px; min-width: 0; }
+.compose-particle-control > span { font-size: 0.72rem; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; }
+.compose-particle-control select { padding: 8px 10px; min-width: 0; }
+.compose-particle-control input[type="range"] { width: 100%; min-width: 0; accent-color: var(--gold); }
+.compose-particle-value { color: var(--gold-soft); font-variant-numeric: tabular-nums; }
+@media (max-width: 980px) { .compose-particle-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .compose-particle-row { grid-template-columns: 1fr; } }
 .compose-bg-thumbs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

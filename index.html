@@ -542,6 +542,45 @@
                     <button class="btn btn--ghost btn--sm" id="compose-bg-clear" type="button">지우기</button>
                   </div>
                 </div>
+                <div class="compose-field compose-field--wide">
+                  <span>입자 효과</span>
+                  <div class="compose-particle-row">
+                    <label class="compose-particle-control compose-particle-control--type">
+                      <span>효과</span>
+                      <select id="compose-particle">
+                        <option value="none">없음</option>
+                        <option value="stars">별빛 (Star lights)</option>
+                        <option value="snow">눈 (Snow)</option>
+                        <option value="rain">비 (Rain)</option>
+                        <option value="fireflies">반딧불이 (Fireflies)</option>
+                        <option value="dust">먼지 부유 (Dust floating)</option>
+                        <option value="petals">꽃잎 날리기 (Petals)</option>
+                        <option value="leaves">단풍잎 (Maple leaves)</option>
+                        <option value="falling">낙엽 (Falling leaves)</option>
+                        <option value="hearts">하트 (Hearts)</option>
+                        <option value="bubbles">물방울 플로팅 (Bubbles)</option>
+                      </select>
+                    </label>
+                    <label class="compose-particle-control">
+                      <span>입자 수 <output id="compose-particle-count-value" class="compose-particle-value">30</output></span>
+                      <input id="compose-particle-count" type="range" min="10" max="120" step="5" value="30" />
+                    </label>
+                    <label class="compose-particle-control">
+                      <span>방향</span>
+                      <select id="compose-particle-direction">
+                        <option value="down">아래로</option>
+                        <option value="up">위로</option>
+                        <option value="left">왼쪽으로</option>
+                        <option value="right">오른쪽으로</option>
+                        <option value="drift">흩날림</option>
+                      </select>
+                    </label>
+                    <label class="compose-particle-control">
+                      <span>속도 <output id="compose-particle-speed-value" class="compose-particle-value">1.0</output></span>
+                      <input id="compose-particle-speed" type="range" min="0.2" max="3" step="0.1" value="1" />
+                    </label>
+                  </div>
+                </div>
                 <label class="compose-field">
                   <span>배경 음악 프리셋</span>
                   <select id="compose-music-preset"></select>
