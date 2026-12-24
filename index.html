@@ -606,6 +606,7 @@
 
               <div class="compose-actions">
                 <button class="btn btn--ghost btn--sm" id="draft-save-btn" type="button">초안 저장</button>
+                <button class="btn btn--ghost btn--sm" id="download-catalog-btn" type="button">poems.json 다운로드</button>
                 <button class="btn btn--ghost btn--sm" id="reset-publish-btn" type="button">샘플로 되돌리기</button>
                 <button class="btn btn--ghost btn--sm" id="studio-lock-btn" type="button">잠그기</button>
               </div>
@@ -639,7 +640,17 @@
               <div class="compose-preview" id="compose-preview" aria-label="발행 미리보기"></div>
 
               <div class="compose-publish-actions">
+
+              <div class="compose-video-actions">
+                <button class="btn btn--primary" id="create-video-btn" type="button">영상 만들기</button>
+               
+                <p class="compose-video-status muted small" id="create-video-status">
+                  MP4 영상을 만들면 발행하기 · 다운로드 · 공유하기로 올리고 나눌 수 있습니다.
+                </p>
+              </div>
                 <button class="btn btn--primary btn--sm" id="publish-btn" type="button">발행하기</button>
+                <button class="btn btn--ghost btn--sm" id="share-video-btn" type="button" disabled>공유하기</button>
+
                 <button class="btn btn--ghost btn--sm" id="download-json-btn" type="button">다운로드</button>
               </div>
 
@@ -648,6 +659,8 @@
                 <button class="btn btn--ghost btn--sm" id="save-poem-btn" type="button">보관함에 저장</button>
                 <button class="btn btn--ghost btn--sm" id="restore-btn" type="button" hidden>원문 복원</button>
               </div>
+
+
             </article>
           </div>
 
@@ -726,7 +739,6 @@
             <span id="poem-modal-place"></span>
             <span class="poem-modal__genres" id="poem-modal-genres"></span>
           </div>
-          <p class="poem-modal__meta" id="poem-modal-meta"></p>
           <blockquote class="poem-modal__quote" id="poem-modal-quote" hidden></blockquote>
           <div class="poem-modal__actions">
             <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
@@ -738,6 +750,7 @@
           <p class="poem-modal__media-note" id="poem-modal-media-note" hidden></p>
           <div class="poem-modal__comments">
             <h3>시평</h3>
+            <p class="poem-modal__meta" id="poem-modal-meta"></p>
             <form class="poem-modal__form" id="poem-modal-comment-form">
               <label class="sr-only" for="poem-modal-comment-author">이름</label>
               <input id="poem-modal-comment-author" type="text" maxlength="20" placeholder="이름 (익명 가능)" />

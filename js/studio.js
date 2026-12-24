@@ -3,15 +3,17 @@
 import { createPlayer, createAmbient } from './player.js';
 import { mountScreenFx } from './screenfx.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
+import { renderPoemMp4, pickMp4Mime } from './video-export.js';
 import {
   publishCatalog, downloadCatalog, makeItemId, loadDraft, saveDraft, resetLocalCatalog,
-  loadSavedAuthor, saveAuthor, DEFAULT_STYLE, DEFAULT_BACKGROUND_URL,
+  loadSavedAuthor, saveAuthor, loadUploads, saveUploads, DEFAULT_STYLE, DEFAULT_BACKGROUND_URL,
   normalizeParticle, normalizeParticleDirection, normalizeParticleCount, normalizeParticleSpeed,
 } from './data.js';
 import {
   saveBackgroundFile, deleteBackgroundFile, resolveBackgroundThumb,
   isCustomBackground, makeBackgroundValue,
   saveAudioFile, makeAudioValue, resolveAudioSource, isCustomAudio,
+  saveVideoFile, downloadBlob, shareVideo, safeName, formatBytes,
 } from './media.js';
 
 function clamp(value, min, max) {
@@ -189,6 +191,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     fontSelect, alignButtons, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput, durationTotal, durationFasterBtn, durationSlowerBtn, bodyStats, typeButtons,
     preview, publishMeta, draftBtn, publishBtn, downloadBtn, resetBtn,
+    createVideoBtn, shareVideoBtn, createVideoStatus, downloadCatalogBtn,
   } = elements;
 
   const genreToggle = genreDropdown ? genreDropdown.querySelector('.compose-multiselect__toggle') : null;
@@ -223,6 +226,32 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   let previewEffectFrame = 0;
   let portraitEffect = null;
   let previewScreenFx = null;
+  let generatedVideo = null;
+  let makingVideo = false;
+
+  function setVideoStatus(text) {
+    if (createVideoStatus) createVideoStatus.textContent = text;
+  }
+
+  /** MP4가 준비되고 설정이 바뀌지 않았을 때만 발행·다운로드·공유를 허용합니다. */
+  function syncVideoGate() {
+    const ready = Boolean(generatedVideo) && !makingVideo;
+    if (createVideoBtn) {
+      createVideoBtn.disabled = makingVideo;
+      createVideoBtn.textContent = makingVideo ? '영상 만드는 중…' : '영상 만들기';
+    }
+    if (publishBtn) publishBtn.disabled = makingVideo || (selectedType() === 'video' && !ready);
+    if (downloadBtn) downloadBtn.disabled = makingVideo || !ready;
+    if (shareVideoBtn) shareVideoBtn.disabled = makingVideo || !ready;
+    return ready;
+  }
+
+  function invalidateGeneratedVideo(message) {
+    if (!generatedVideo) return;
+    generatedVideo = null;
+    setVideoStatus(message || '발행 설정이 바뀌었습니다. MP4 영상을 다시 만들어 주세요.');
+    syncVideoGate();
+  }
 
   /** audios 폴더 파일 → 기기에서 업로드한 음악 → 합성 음악 → 배경음악 없음 순서의 목록. */
   function musicPresetList() {
@@ -1655,6 +1684,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   function renderPreview() {
     if (!isUnlocked()) return;
     const form = readForm();
+    syncVideoGate();
 
     // 제목·지은이·본문만 바뀐 경우에는 영상 플레이어를 다시 만들지 않고 내용만 갱신합니다.
     if (
@@ -2036,27 +2066,117 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     else toast('초안을 저장할 수 없습니다.', true);
   });
 
+  // 발행 설정이 바뀌면 이미 만든 MP4는 더 이상 발행할 수 없습니다.
+  if (body && typeof body.addEventListener === 'function') {
+    body.addEventListener('input', () => invalidateGeneratedVideo());
+    body.addEventListener('change', () => invalidateGeneratedVideo());
+  }
+
+  if (createVideoBtn) createVideoBtn.addEventListener('click', async () => {
+    if (makingVideo) return;
+    const form = readForm();
+    if (!form.body.trim()) { toast('영상을 만들 시를 먼저 입력해 주세요.', true); return; }
+    if (!pickMp4Mime()) {
+      toast('이 브라우저는 MP4 영상 생성을 지원하지 않습니다. 최신 Chrome 또는 Safari에서 열어 주세요.', true);
+      return;
+    }
+
+    makingVideo = true;
+    invalidateGeneratedVideo();
+    setVideoStatus('MP4 영상을 만들고 있습니다… 잠시 기다려 주세요 (0%).');
+
+    try {
+      const result = await renderPoemMp4(form, {
+        onProgress: (ratio) => setVideoStatus(`MP4 영상을 만들고 있습니다… ${Math.round(ratio * 100)}%`),
+      });
+      const mediaId = makeItemId();
+      const name = `${safeName(form.title)}.mp4`;
+      const file = new File([result.blob], name, { type: 'video/mp4' });
+      await saveVideoFile(file, { id: mediaId, name, mime: 'video/mp4' });
+
+      generatedVideo = {
+        form,
+        file,
+        media: {
+          id: mediaId,
+          name,
+          mime: 'video/mp4',
+          size: file.size,
+          duration: result.duration,
+          width: result.width,
+          height: result.height,
+          hasAudio: false,
+          thumbnail: result.thumbnail,
+          savedAt: new Date().toISOString(),
+        },
+      };
+      makingVideo = false;
+      syncVideoGate();
+      setVideoStatus(`MP4 준비 완료 (${formatBytes(file.size)}) · 발행하기 · 다운로드 · 공유하기를 사용할 수 있습니다.`);
+      toast('MP4 영상을 만들었습니다. 이제 발행하거나 다운로드·공유할 수 있습니다.');
+    } catch (error) {
+      makingVideo = false;
+      syncVideoGate();
+      setVideoStatus('영상을 만들지 못했습니다. 설정을 확인하고 다시 시도해 주세요.');
+      toast(error.message || 'MP4 영상을 만들지 못했습니다.', true);
+    }
+  });
+
   publishBtn.addEventListener('click', () => {
     const form = readForm();
     if (!form.body.trim()) { toast('발행할 시를 입력해 주세요.', true); return; }
 
     // 작품 형태 선택(포트레이트/랜드스케이프)을 먼저 확인해 알맞은 섹션에 발행합니다.
     const isLandscapeVideo = form.type === 'video';
-    const item = { ...form, id: makeItemId(), createdAt: new Date().toISOString() };
+    if (isLandscapeVideo && !generatedVideo) {
+      toast('먼저 ‘영상 만들기’로 MP4 영상을 만들어 주세요.', true);
+      return;
+    }
+    const item = {
+      ...form,
+      id: makeItemId(),
+      createdAt: new Date().toISOString(),
+      ...(isLandscapeVideo && generatedVideo ? { media: generatedVideo.media } : {}),
+    };
     const next = [...getCatalog(), item];
     publishCatalog(next);
+    if (item.media && !saveUploads([item, ...loadUploads()])) {
+      toast('MP4 영상 목록을 저장하지 못했습니다.', true);
+      return;
+    }
     onPublished(next);
 
     const section = document.getElementById(isLandscapeVideo ? 'landscape' : 'gallery');
     if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast(isLandscapeVideo
-      ? '가로로 흐르는 시 섹션에 영상을 발행했습니다.\n다운로드 버튼으로 poems.json 파일을 내려받을 수 있습니다.'
+      ? 'MP4 영상을 발행했습니다. 작품을 열면 공유 · 다운로드할 수 있습니다.'
       : '시 카드 섹션에 포트레이트를 발행했습니다.\n다운로드 버튼으로 poems.json 파일을 내려받을 수 있습니다.');
   });
 
   if (downloadBtn) downloadBtn.addEventListener('click', () => {
+    if (generatedVideo) {
+      downloadBlob(generatedVideo.file, generatedVideo.file.name);
+      toast('MP4 영상을 다운로드했습니다.');
+      return;
+    }
     downloadCatalog(getCatalog());
     toast('poems.json을 다운로드했습니다.\n이 파일을 사이트에 넣으면 방문자에게 공개됩니다.');
+  });
+
+  if (downloadCatalogBtn) downloadCatalogBtn.addEventListener('click', () => {
+    downloadCatalog(getCatalog());
+    toast('poems.json을 다운로드했습니다.\n이 파일을 사이트에 넣으면 방문자에게 공개됩니다.');
+  });
+
+  if (shareVideoBtn) shareVideoBtn.addEventListener('click', async () => {
+    if (!generatedVideo) return;
+    try {
+      const result = await shareVideo({ title: generatedVideo.form.title, media: generatedVideo.media });
+      toast(result === 'shared' ? '공유 창을 열었습니다.' : '파일 공유를 지원하지 않아 MP4를 다운로드했습니다.');
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      toast(error.message || '영상을 공유하지 못했습니다.', true);
+    }
   });
 
   resetBtn.addEventListener('click', () => {
@@ -2085,6 +2205,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   renderBackgroundThumbs();
   applyForm(loadDraft());
+  syncVideoGate();
   syncLock();
 
   return {

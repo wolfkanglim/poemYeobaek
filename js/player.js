@@ -985,6 +985,7 @@ export function createPlayer(container, item, options = {}) {
         video.loop = true;
         video.playsInline = true;
         video.preload = 'auto';
+        if (options.crossOrigin) video.crossOrigin = options.crossOrigin;
         video.setAttribute('playsinline', '');
         video.setAttribute('aria-hidden', 'true');
         video.addEventListener('loadeddata', () => {
@@ -1004,6 +1005,7 @@ export function createPlayer(container, item, options = {}) {
         backgroundVideos.set(index, video);
       } else {
         const image = new Image();
+        if (options.crossOrigin) image.crossOrigin = options.crossOrigin;
         image.onload = () => {
           if (destroyed) return;
           backgroundMedia[index] = image;
