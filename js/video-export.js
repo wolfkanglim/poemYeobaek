@@ -1,14 +1,23 @@
-/* 스튜디오 미리보기 캔버스를 MP4 영상 파일로 녹화합니다. */
+/* 스튜디오 미리보기 캔버스를 배경음악과 함께 MP4 영상 파일로 녹화합니다. */
 
 import { createPlayer } from './player.js';
+import { resolveAudioSource } from './media.js';
 
 const MP4_MIME_CANDIDATES = [
+  'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+  'video/mp4;codecs=avc1,mp4a.40.2',
   'video/mp4;codecs=avc1.42E01E',
   'video/mp4;codecs=avc1',
   'video/mp4',
 ];
 
 const VIDEO_BITS_PER_SECOND = 4_000_000;
+const AUDIO_BITS_PER_SECOND = 128_000;
+const MUSIC_VOLUME = 0.42;
+const AMBIENT_VOLUME = 0.8;
+const MUSIC_FADE_IN = 0.6;
+const MUSIC_FADE_OUT = 2.0;
+const SILENT_MUSIC = new Set(['', 'none', 'off', 'silent']);
 
 /** 이 브라우저가 MediaRecorder로 MP4를 만들 수 있는지 확인하고 MIME을 돌려줍니다. */
 export function pickMp4Mime() {
@@ -16,6 +25,118 @@ export function pickMp4Mime() {
   return MP4_MIME_CANDIDATES.find((type) => {
     try { return MediaRecorder.isTypeSupported(type); } catch { return false; }
   }) || '';
+}
+
+function normalizeMusic(value) {
+  const music = String(value || '').trim();
+  return SILENT_MUSIC.has(music.toLowerCase()) ? '' : music;
+}
+
+/** 브라우저 합성 음악(ambient:*)을 녹화용 오디오 그래프에 연결합니다. */
+function scheduleAmbient(ctx, master, kind, startAt, endAt) {
+  const notes = kind === 'wave' ? [130.8, 196, 261.6, 392] : [146.8, 220, 293.7, 440];
+  notes.forEach((freq, index) => {
+    const osc = ctx.createOscillator();
+    osc.type = index % 2 ? 'sine' : 'triangle';
+    osc.frequency.value = freq;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.016;
+
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.04 + index * 0.017;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 0.011;
+
+    lfo.connect(lfoGain).connect(gain.gain);
+    osc.connect(gain).connect(master);
+    osc.start(startAt);
+    lfo.start(startAt);
+    osc.stop(endAt);
+    lfo.stop(endAt);
+  });
+}
+
+/**
+ * 선택한 배경 음악을 영상 길이만큼 재생하는 오디오 트랙을 준비합니다.
+ * 파일 음악은 Web Audio로 디코딩해 루프 재생하고, 합성 음악은 같은 파형을 생성합니다.
+ * 녹화 시작 직후 start()를 호출해 영상과 음악의 시작을 맞춥니다.
+ */
+async function createExportAudio(music, duration) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) {
+    throw new Error('이 브라우저는 배경음악을 영상에 삽입할 수 없습니다.');
+  }
+
+  const ctx = new Ctx();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    const track = destination && destination.stream.getAudioTracks()[0];
+    if (track) { try { track.stop(); } catch { /* noop */ } }
+    try { ctx.close(); } catch { /* noop */ }
+  };
+  let destination = null;
+
+  try {
+    if (ctx.state === 'suspended') await ctx.resume();
+    destination = ctx.createMediaStreamDestination();
+    const master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(destination);
+
+    let buffer = null;
+    if (!music.startsWith('ambient:')) {
+      const url = await resolveAudioSource(music);
+      if (!url) {
+        throw new Error('선택한 배경음악 파일을 읽을 수 없습니다. 프리셋 음악을 고르거나 파일을 다시 업로드해 주세요.');
+      }
+      let response;
+      try { response = await fetch(url); } catch { response = null; }
+      if (!response || !response.ok) {
+        throw new Error('선택한 배경음악을 불러오지 못했습니다. 직접 입력한 주소는 CORS를 허용해야 합니다.');
+      }
+      try {
+        buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      } catch {
+        throw new Error('선택한 배경음악을 해석할 수 없습니다. mp3·wav·m4a 파일을 사용해 주세요.');
+      }
+    }
+
+    const endPadding = 0.2;
+    const peak = music.startsWith('ambient:') ? AMBIENT_VOLUME : MUSIC_VOLUME;
+    const fadeIn = Math.min(MUSIC_FADE_IN, duration * 0.3);
+    const fadeOut = Math.min(MUSIC_FADE_OUT, duration * 0.4);
+
+    return {
+      track: destination.stream.getAudioTracks()[0],
+      start() {
+        if (closed) return;
+        const startAt = ctx.currentTime + 0.03;
+        const endAt = startAt + duration + endPadding;
+        master.gain.setValueAtTime(0, startAt);
+        master.gain.linearRampToValueAtTime(peak, startAt + fadeIn);
+        master.gain.setValueAtTime(peak, Math.max(startAt + fadeIn, endAt - fadeOut));
+        master.gain.linearRampToValueAtTime(0, endAt);
+
+        if (buffer) {
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          source.connect(master);
+          source.start(startAt);
+          source.stop(endAt);
+        } else {
+          scheduleAmbient(ctx, master, music.slice('ambient:'.length), startAt, endAt);
+        }
+      },
+      close,
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
 }
 
 /**
@@ -57,6 +178,7 @@ export async function renderPoemMp4(form, { onProgress } = {}) {
   let aborted = false;
   let thumbnail = '';
   let thumbUpdated = false;
+  let exportAudio = null;
 
   const cleanup = () => {
     cancelAnimationFrame(raf);
@@ -64,6 +186,7 @@ export async function renderPoemMp4(form, { onProgress } = {}) {
     clearTimeout(watchdog);
     if (player) { player.destroy(); player = null; }
     if (stream) { stream.getTracks().forEach((track) => track.stop()); stream = null; }
+    if (exportAudio) { exportAudio.close(); exportAudio = null; }
     host.remove();
   };
 
@@ -72,11 +195,17 @@ export async function renderPoemMp4(form, { onProgress } = {}) {
     player = createPlayer(host, form, {
       muted: true,
       showControls: false,
+      showTimeBar: form.type === 'card',
       author: form.author,
       crossOrigin: 'anonymous',
     });
     player.setLoop(false);
     player.seek(0);
+    const duration = Math.max(1, Number(player.duration) || 12);
+
+    // 선택한 배경 음악을 먼저 디코딩해 영상과 같은 녹화 스트림에 실어 보냅니다.
+    const music = normalizeMusic(form.style && form.style.music);
+    if (music) exportAudio = await createExportAudio(music, duration);
 
     // 한 프레임 기다려 폰트·배경 로딩이 시작되도록 합니다.
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -86,8 +215,13 @@ export async function renderPoemMp4(form, { onProgress } = {}) {
     // 프레임을 직접 요청해 다른 애니메이션이 많아도 녹화 프레임이 빠지지 않게 합니다.
     stream = output.captureStream(0);
     track = stream.getVideoTracks()[0];
+    if (exportAudio && exportAudio.track) stream.addTrack(exportAudio.track);
     try {
-      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: VIDEO_BITS_PER_SECOND });
+      recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
+        audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+      });
     } catch {
       throw new Error('MP4 녹화기를 시작할 수 없습니다. 다른 브라우저에서 다시 시도해 주세요.');
     }
@@ -101,13 +235,13 @@ export async function renderPoemMp4(form, { onProgress } = {}) {
       recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
     });
 
-    const duration = Math.max(1, Number(player.duration) || 12);
     watchdog = setTimeout(() => {
       aborted = true;
       try { if (recorder.state !== 'inactive') recorder.stop(); } catch { /* noop */ }
     }, duration * 1000 + 15000);
 
     recorder.start(250);
+    if (exportAudio) exportAudio.start();
     player.play();
 
     await new Promise((resolve) => {
@@ -152,6 +286,7 @@ export async function renderPoemMp4(form, { onProgress } = {}) {
       height,
       duration,
       thumbnail,
+      hasAudio: Boolean(exportAudio),
     };
   } catch (error) {
     if (recorder && recorder.state !== 'inactive') {

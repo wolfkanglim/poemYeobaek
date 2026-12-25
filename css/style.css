@@ -1493,6 +1493,10 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   overflow: hidden;
 }
 
+#poem-modal-delete {
+  margin-left: 200px;
+}
+
 /* ---------------- 삭제 확인 팝업 ---------------- */
 .confirm-dialog {
   width: min(420px, calc(100% - 32px));
@@ -1872,6 +1876,33 @@ kbd {
 }
 .studio-frame__line { display: block; min-height: 1em; }
 .studio-frame__char { display: inline-block; white-space: pre; }
+.studio-frame__timebar {
+  position: absolute; z-index: 4;
+  left: 7%; right: 7%; bottom: 4.5%;
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  pointer-events: none;
+}
+.studio-frame__timebar-label {
+  align-self: flex-end;
+  font-family: var(--sans); font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(236, 230, 218, 0.9);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.studio-frame__timebar-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.studio-frame__timebar-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(201, 173, 114, 0.55);
+}
 /* 반짝임 효과: 글자 자체에 흐르는 금빛 그라디언트 */
 .studio-frame.effect-shimmer .studio-frame__line {
   background-image: linear-gradient(

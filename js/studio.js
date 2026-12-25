@@ -1149,6 +1149,15 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     const perLine = duration / entries.length;
     const frameH = state.frame.clientHeight || 480;
 
+    // 재생 시간에 맞춰 포트레이트 프레임 안의 시간 진행 바를 실시간으로 갱신합니다.
+    if (state.timeBarFill) {
+      const ratio = duration > 0 ? clamp(elapsed / duration, 0, 1) : 0;
+      state.timeBarFill.style.width = `${(ratio * 100).toFixed(2)}%`;
+      if (state.timeBarLabel) {
+        state.timeBarLabel.textContent = `${formatPreviewTime(elapsed)} / ${formatPreviewTime(duration)}`;
+      }
+    }
+
     if (textEl) {
       if (effect === 'marquee') {
         const p = clamp(elapsed / duration, 0, 1);
@@ -1384,6 +1393,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (portraitEffect && portraitEffect.textEl) {
       portraitEffect.textEl.style.transform = '';
     }
+    if (portraitEffect && portraitEffect.timeBar) {
+      portraitEffect.timeBar.remove();
+    }
     if (previewEffectFrame) {
       cancelAnimationFrame(previewEffectFrame);
       previewEffectFrame = 0;
@@ -1462,12 +1474,27 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       }));
     if (!entries.length) return;
 
+    const timeBar = document.createElement('div');
+    timeBar.className = 'studio-frame__timebar';
+    const timeBarLabel = document.createElement('span');
+    timeBarLabel.className = 'studio-frame__timebar-label';
+    const timeBarTrack = document.createElement('div');
+    timeBarTrack.className = 'studio-frame__timebar-track';
+    const timeBarFill = document.createElement('div');
+    timeBarFill.className = 'studio-frame__timebar-fill';
+    timeBarTrack.appendChild(timeBarFill);
+    timeBar.append(timeBarLabel, timeBarTrack);
+    frame.appendChild(timeBar);
+
     portraitEffect = {
       frame,
       textEl,
       entries,
+      timeBar,
+      timeBarLabel,
+      timeBarFill,
       effect: normalizeEffect(form.style.effect),
-      duration: Math.max(4, Math.min(60, Number(form.style.duration) || 12)),
+      duration: Math.min(120, Math.max(4, Number(form.style.duration) || 12)),
       elapsed: 0,
       playing: false,
       loop: previewLoop,
@@ -1481,6 +1508,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     stopPreviewController();
     const player = previewPlayer;
     const hasPlayer = Boolean(player && typeof player.play === 'function');
+    const hasEffect = Boolean(portraitEffect);
+    const canSeek = hasPlayer || hasEffect;
 
     const bar = document.createElement('div');
     bar.className = 'preview-controller';
@@ -1500,7 +1529,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     seek.step = '1';
     seek.value = '0';
     seek.setAttribute('aria-label', '재생 위치');
-    if (!hasPlayer) {
+    if (!canSeek) {
       seek.disabled = true;
       seek.classList.add('is-disabled');
     }
@@ -1571,10 +1600,17 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
     const update = () => {
       if (!hasPlayer) {
-        // 포트레이트 미리보기: 카드 텍스트 효과와 배경 음악 상태를 표시합니다.
+        // 포트레이트 미리보기: 카드 텍스트 효과의 재생 시간에 맞춰 진행 바와 시간을 갱신합니다.
         if (portraitEffect) {
           const duration = portraitEffect.duration || 0;
           const current = Math.min(portraitEffect.elapsed || 0, duration);
+          if (!seeking) {
+            seek.value = duration ? String(Math.round((current / duration) * 1000)) : '0';
+          }
+          const ratio = duration ? Number(seek.value) / 1000 : 0;
+          seek.style.setProperty('--seek-progress', `${(ratio * 100).toFixed(2)}%`);
+          timeEl.textContent = `${formatPreviewTime(current)} / ${formatPreviewTime(duration)}`;
+
           const isPlaying = Boolean(portraitEffect.playing);
           if (isPlaying) mode = 'playing';
           else if (mode === 'playing') {
@@ -1584,6 +1620,9 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
           syncModeButtons(isPlaying);
           return;
         }
+        seek.value = '0';
+        seek.style.setProperty('--seek-progress', '0%');
+        timeEl.textContent = '0:00 / 0:00';
         if (previewMusic && !previewMusic.paused) mode = 'playing';
         else if (previewMusic && previewMusic.paused && mode === 'playing') mode = 'paused';
         syncModeButtons(mode === 'playing');
@@ -1653,9 +1692,22 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     });
 
     seek.addEventListener('input', () => {
-      if (!hasPlayer) return;
-      const duration = player.duration || 0;
-      player.seek((Number(seek.value) / 1000) * duration);
+      const ratio = Number(seek.value) / 1000;
+      if (hasPlayer) {
+        const duration = player.duration || 0;
+        player.seek(ratio * duration);
+      } else if (portraitEffect) {
+        const duration = portraitEffect.duration || 0;
+        if (!duration) return;
+        portraitEffect.elapsed = ratio * duration;
+        portraitEffect.lastTs = null;
+        drawPortraitEffect(portraitEffect.elapsed);
+        if (previewMusic && Number.isFinite(previewMusic.duration) && previewMusic.duration > 0) {
+          try { previewMusic.currentTime = ratio * previewMusic.duration; } catch { /* noop */ }
+        }
+      } else {
+        return;
+      }
       update();
     });
     seek.addEventListener('pointerdown', () => { seeking = true; });
@@ -1685,6 +1737,10 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (!isUnlocked()) return;
     const form = readForm();
     syncVideoGate();
+    // 발행 설정(배경음악 포함)이 바뀌면 이미 만든 MP4는 다시 만들어야 합니다.
+    if (generatedVideo && JSON.stringify(form) !== JSON.stringify(generatedVideo.form)) {
+      invalidateGeneratedVideo();
+    }
 
     // 제목·지은이·본문만 바뀐 경우에는 영상 플레이어를 다시 만들지 않고 내용만 갱신합니다.
     if (
@@ -2105,14 +2161,16 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
           duration: result.duration,
           width: result.width,
           height: result.height,
-          hasAudio: false,
+          hasAudio: Boolean(result.hasAudio),
+          musicEmbedded: Boolean(result.hasAudio),
           thumbnail: result.thumbnail,
           savedAt: new Date().toISOString(),
         },
       };
       makingVideo = false;
       syncVideoGate();
-      setVideoStatus(`MP4 준비 완료 (${formatBytes(file.size)}) · 발행하기 · 다운로드 · 공유하기를 사용할 수 있습니다.`);
+      const audioNote = result.hasAudio ? '배경음악 포함 · ' : '';
+      setVideoStatus(`MP4 준비 완료 (${formatBytes(file.size)}) · ${audioNote}발행하기 · 다운로드 · 공유하기를 사용할 수 있습니다.`);
       toast('MP4 영상을 만들었습니다. 이제 발행하거나 다운로드·공유할 수 있습니다.');
     } catch (error) {
       makingVideo = false;

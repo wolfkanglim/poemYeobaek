@@ -62,6 +62,7 @@ function normalizeMedia(value) {
     width: Number(value.width) || 0,
     height: Number(value.height) || 0,
     hasAudio: typeof value.hasAudio === 'boolean' ? value.hasAudio : null,
+    musicEmbedded: value.musicEmbedded === true,
     thumbnail: String(value.thumbnail || ''),
     savedAt: value.savedAt || '',
   };
@@ -181,7 +182,7 @@ function writeDeletedIds(ids) {
 export function loadUploads() {
   const saved = readJSON(UPLOADS_KEY, []);
   return normalizeCatalog(saved).map((item) => {
-    if (item.media && !item.style.music) {
+    if (item.media && !item.media.musicEmbedded && !item.style.music) {
       return { ...item, style: { ...item.style, music: DEFAULT_UPLOAD_MUSIC } };
     }
     return item;

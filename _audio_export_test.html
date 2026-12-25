@@ -1,0 +1,58 @@
+<!doctype html>
+<html><body><pre id="out">running</pre><script type="module">
+import { renderPoemMp4 } from './js/video-export.js';
+import { saveAudioFile, makeAudioValue } from './js/media.js';
+
+async function checkAudio(blob) {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let text = '';
+  for (let i = 0; i < Math.min(bytes.length, 200000); i += 1) text += String.fromCharCode(bytes[i]);
+  const hasSounAtom = text.includes('soun') && text.includes('mp4a');
+  let rms = null, error = '';
+  try {
+    const ctx = new AudioContext();
+    const audio = await ctx.decodeAudioData(buf.slice(0));
+    let sum = 0, count = 0;
+    for (let c = 0; c < audio.numberOfChannels; c += 1) {
+      const data = audio.getChannelData(c);
+      for (let i = 0; i < data.length; i += 100) { sum += data[i] * data[i]; count += 1; }
+    }
+    rms = Math.sqrt(sum / Math.max(1, count));
+    await ctx.close();
+  } catch (e) { error = String(e); }
+  return { size: blob.size, hasSounAtom, rms: rms == null ? null : Number(rms.toFixed(6)), decodeError: error };
+}
+
+const baseForm = {
+  title: '테스트 시', author: '작자', body: '한 줄 시\n두 번째 줄',
+  type: 'video',
+  style: { duration: 4, font: 'serif', align: 'center', effect: 'fadeUp', border: 'gold', background: '', backgrounds: [], music: '' },
+};
+
+window.__runTest = async () => {
+  const results = [];
+  const mp3Blob = await (await fetch('./audios/Piano1.mp3')).blob();
+  const record = await saveAudioFile(new File([mp3Blob], 'Piano1.mp3', { type: 'audio/mpeg' }));
+  const cases = [
+    ['file-preset', './audios/Piano1.mp3'],
+    ['custom-upload', makeAudioValue(record.id)],
+    ['ambient', 'ambient:night'],
+    ['none', ''],
+  ];
+  for (const [label, music] of cases) {
+    const form = { ...baseForm, style: { ...baseForm.style, music } };
+    const t0 = Date.now();
+    try {
+      const result = await renderPoemMp4(form);
+      const audio = await checkAudio(result.blob);
+      results.push({ label, hasAudio: result.hasAudio, duration: result.duration, elapsedMs: Date.now() - t0, ...audio });
+    } catch (e) {
+      results.push({ label, error: String(e), elapsedMs: Date.now() - t0 });
+    }
+    document.getElementById('out').textContent = JSON.stringify(results, null, 2);
+  }
+  window.__testDone = true;
+  return results;
+};
+</script></body></html>

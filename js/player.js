@@ -364,6 +364,44 @@ function drawBorder(ctx, kind, width, height) {
   ctx.restore();
 }
 
+function fillPill(ctx, x, y, width, height, color) {
+  if (width <= 0 || height <= 0) return;
+  const radius = Math.min(height / 2, width / 2);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
+  ctx.arc(x + width - radius, y + radius, radius, Math.PI * 1.5, Math.PI * 2);
+  ctx.arc(x + width - radius, y + height - radius, radius, 0, Math.PI * 0.5);
+  ctx.arc(x + radius, y + height - radius, radius, Math.PI * 0.5, Math.PI);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** 포트레이트 영상 하단에 재생 시간에 맞춰 실시간으로 채워지는 시간 진행 바를 그립니다. */
+function drawTimeProgressBar(ctx, width, height, current, duration) {
+  if (!duration || duration <= 0) return;
+  const ratio = clamp(current / duration, 0, 1);
+  const padX = width * 0.07;
+  const barWidth = Math.max(60, width - padX * 2);
+  const barHeight = Math.max(3, Math.round(width * 0.007));
+  const barY = height - Math.max(34, Math.round(height * 0.045)) - barHeight;
+  const timeSize = Math.max(11, Math.round(width * 0.022));
+  const labelY = barY - timeSize * 0.8 - 8;
+
+  ctx.save();
+  fillPill(ctx, padX, barY, barWidth, barHeight, 'rgba(255, 255, 255, 0.24)');
+  fillPill(ctx, padX, barY, barWidth * ratio, barHeight, '#c9ad72');
+
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.font = `500 ${timeSize}px "Noto Sans KR", "Apple SD Gothic Neo", sans-serif`;
+  ctx.fillStyle = 'rgba(236, 230, 218, 0.92)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+  ctx.shadowBlur = 4;
+  ctx.fillText(`${formatClock(current)} / ${formatClock(duration)}`, padX + barWidth, labelY);
+  ctx.restore();
+}
+
 /**
  * 영상/캔버스 바로 아래에 표시되는 공통 플레이어 컨트롤러를 생성·부착합니다.
  */
@@ -598,10 +636,11 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   container.appendChild(stage);
 
   // 업로드 시 확인한 오디오 트랙 정보를 우선 사용하고, 영상 소리가 있으면 음악을 살짝 낮춥니다.
+  // 스튜디오에서 만든 MP4는 배경음악이 파일 안에 이미 들어 있으므로 별도로 겹쳐 재생하지 않습니다.
   let videoHasAudio = media.hasAudio !== false;
   let muted = options.muted !== false;
   video.muted = muted;
-  const music = createMusic(style, { volume: videoHasAudio ? 0.24 : 0.35 });
+  const music = createMusic(media.musicEmbedded ? {} : style, { volume: videoHasAudio ? 0.24 : 0.35 });
 
   let wantsPlay = false;
   let destroyed = false;
@@ -684,13 +723,32 @@ function createUploadedVideoPlayer(container, item, options = {}) {
     else controller.show();
   });
 
+  // timeupdate만 사용하면 약 250ms 간격으로 끊기므로 재생 중에는 매 프레임 진행 바를 맞춥니다.
+  let timelineRaf = 0;
+  function stopTimelineSync() {
+    if (timelineRaf) {
+      cancelAnimationFrame(timelineRaf);
+      timelineRaf = 0;
+    }
+  }
+  function syncTimeline() {
+    timelineRaf = 0;
+    if (destroyed || video.paused || video.ended) return;
+    controller.updateTimeline();
+    timelineRaf = requestAnimationFrame(syncTimeline);
+  }
+  function startTimelineSync() {
+    stopTimelineSync();
+    if (!destroyed) timelineRaf = requestAnimationFrame(syncTimeline);
+  }
+
   video.addEventListener('loadedmetadata', () => { updateAudioFlag(); controller.updateTimeline(); });
   video.addEventListener('durationchange', controller.updateTimeline);
   video.addEventListener('timeupdate', controller.updateTimeline);
   video.addEventListener('playing', updateAudioFlag);
-  video.addEventListener('play', () => { controller.updatePlayButton(); controller.armHideTimer(); });
-  video.addEventListener('pause', () => { controller.updatePlayButton(); controller.clearHideTimer(); });
-  video.addEventListener('ended', () => { controller.updatePlayButton(); controller.clearHideTimer(); });
+  video.addEventListener('play', () => { controller.updatePlayButton(); controller.armHideTimer(); startTimelineSync(); });
+  video.addEventListener('pause', () => { controller.updatePlayButton(); controller.clearHideTimer(); stopTimelineSync(); });
+  video.addEventListener('ended', () => { controller.updatePlayButton(); controller.clearHideTimer(); stopTimelineSync(); controller.updateTimeline(); });
   video.addEventListener('volumechange', controller.updateMuteButton);
   video.addEventListener('canplay', () => { if (wantsPlay && !destroyed) safePlay(); });
 
@@ -722,6 +780,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
       if (destroyed) return;
       destroyed = true;
       wantsPlay = false;
+      stopTimelineSync();
       video.pause();
       music.stop();
       video.removeAttribute('src');
@@ -742,6 +801,8 @@ export function createPlayer(container, item, options = {}) {
   if (item.media && item.media.id) return createUploadedVideoPlayer(container, item, options);
 
   const style = item.style || {};
+  const showTimeBar = options.showTimeBar === true
+    || (options.showTimeBar !== false && item.type === 'card');
 
   const INTRO_HOLD = 2.0;
   const INTRO_MOVE = 0.9;
@@ -1725,6 +1786,8 @@ export function createPlayer(container, item, options = {}) {
 
     // 화면 입자 효과(스크린 FX)
     drawScreenFx(ctx, w, h, rawTime * 1000, style, screenFxState);
+
+    if (showTimeBar) drawTimeProgressBar(ctx, w, h, rawTime, duration);
   }
 
   function startAudio() {
