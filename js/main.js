@@ -743,6 +743,7 @@ function init() {
       genres: $('poem-modal-genres'),
       quote: $('poem-modal-quote'),
       sound: $('poem-modal-sound'),
+      fullViewBtn: $('poem-modal-fullview'),
       share: $('poem-modal-share'),
       download: $('poem-modal-download'),
       youtube: $('poem-modal-youtube'),

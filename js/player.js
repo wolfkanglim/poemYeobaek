@@ -1939,3 +1939,178 @@ export function createPlayer(container, item, options = {}) {
     },
   };
 }
+
+/**
+ * Render the full poem text onto a static poem-canvas.
+ * Keeps the selected body font size and extends canvas height to fit all text.
+ */
+export function renderFullPoemCanvas(container, item, options = {}) {
+  const style = (item && item.style) || {};
+  const textAlign = normalizeAlign(style.align);
+  const fontFamily = FONT_FAMILIES[style.font] || FONT_FAMILIES.serif;
+  const title = String((item && item.title) || '제목 없는 시');
+  const author = String(options.author || (item && item.author) || '').trim();
+  const rawBody = String((item && (item.body ?? item.quote ?? item.text)) || '').replace(/\r\n?/g, '\n');
+  const rawLines = rawBody.split('\n');
+  // Trim trailing empty lines but keep intentional blank lines inside.
+  let end = rawLines.length;
+  while (end > 0 && rawLines[end - 1].trim() === '') end -= 1;
+  const lines = rawLines.slice(0, end);
+  const bodyLines = lines.length ? lines : [''];
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssWidth = Math.max(1, Math.round(container.clientWidth || 800));
+  const margin = Math.max(28, Math.round(cssWidth * 0.07));
+  const contentWidth = Math.max(120, cssWidth - margin * 2);
+
+  const titleSize = resolveFontSize(style.titleSize, Math.max(20, Math.round(cssWidth * 0.038)));
+  const authorSize = resolveFontSize(style.authorSize, Math.max(12, Math.round(cssWidth * 0.02)));
+  const bodySize = resolveFontSize(style.bodySize, Math.max(16, Math.round(cssWidth * 0.028)));
+  const lineHeight = Math.round(bodySize * 1.9);
+  const titleLineHeight = Math.round(titleSize * 1.35);
+  const authorLineHeight = Math.round(authorSize * 1.6);
+
+  // Measure and wrap body lines.
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = `400 ${bodySize}px ${fontFamily}`;
+  const wrapLine = (text) => {
+    if (text === '') return [''];
+    if (textAlign === 'pre') return [text];
+    const chars = Array.from(text);
+    const out = [];
+    let current = '';
+    chars.forEach((ch) => {
+      const test = current + ch;
+      if (current && measure.measureText(test).width > contentWidth) {
+        out.push(current);
+        current = ch;
+      } else {
+        current = test;
+      }
+    });
+    if (current) out.push(current);
+    return out.length ? out : [''];
+  };
+
+  const bodyRows = [];
+  bodyLines.forEach((line) => { wrapLine(line).forEach((row) => bodyRows.push(row)); });
+  if (!bodyRows.length) bodyRows.push('');
+
+  let cursorY = margin;
+  cursorY += titleLineHeight; // title
+  if (author) cursorY += Math.round(authorSize * 0.8) + authorLineHeight;
+  cursorY += Math.round(bodySize * 1.2); // gap before body
+  const bodyTop = cursorY;
+  const bodyHeight = bodyRows.length * lineHeight;
+  const minHeight = Math.round(cssWidth * 1.2);
+  const cssHeight = Math.max(minHeight, Math.ceil(bodyTop + bodyHeight + margin));
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'poem-canvas';
+  canvas.width = Math.round(cssWidth * dpr);
+  canvas.height = Math.round(cssHeight * dpr);
+  canvas.style.width = `${cssWidth}px`;
+  canvas.style.height = `${cssHeight}px`;
+  canvas.style.display = 'block';
+  container.replaceChildren(canvas);
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { canvas, destroy() { canvas.remove(); } };
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  function drawBackground() {
+    const gradient = ctx.createLinearGradient(0, 0, cssWidth, cssHeight);
+    gradient.addColorStop(0, '#141c2b');
+    gradient.addColorStop(0.55, '#0d1220');
+    gradient.addColorStop(1, '#1a1710');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    const vignette = ctx.createRadialGradient(
+      cssWidth * 0.5, cssHeight * 0.35, cssWidth * 0.1,
+      cssWidth * 0.5, cssHeight * 0.5, Math.max(cssWidth, cssHeight) * 0.75,
+    );
+    vignette.addColorStop(0, 'rgba(255,248,235,0.06)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+  }
+
+  function drawText() {
+    ctx.save();
+    ctx.textBaseline = 'middle';
+
+    // Title
+    ctx.font = `600 ${titleSize}px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f3ede2';
+    ctx.fillText(title, margin, margin + titleLineHeight / 2, contentWidth);
+
+    // Author
+    let afterTitleY = margin + titleLineHeight;
+    if (author) {
+      ctx.font = `400 ${authorSize}px ${fontFamily}`;
+      ctx.fillStyle = 'rgba(243, 237, 226, 0.72)';
+      ctx.fillText(author, margin, afterTitleY + Math.round(authorSize * 0.8) + authorLineHeight / 2, contentWidth);
+      afterTitleY += Math.round(authorSize * 0.8) + authorLineHeight;
+    }
+
+    // Divider
+    const dividerY = afterTitleY + Math.round(bodySize * 0.55);
+    ctx.strokeStyle = 'rgba(226, 210, 173, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(margin, dividerY);
+    ctx.lineTo(margin + Math.min(160, contentWidth * 0.3), dividerY);
+    ctx.stroke();
+
+    // Body
+    ctx.font = `400 ${bodySize}px ${fontFamily}`;
+    ctx.fillStyle = '#f3ede2';
+    const align = (textAlign === 'left' || textAlign === 'justify' || textAlign === 'pre')
+      ? 'left'
+      : (textAlign === 'right' ? 'right' : 'center');
+    ctx.textAlign = align;
+    const x = align === 'left' ? margin : (align === 'right' ? (cssWidth - margin) : (cssWidth / 2));
+    bodyRows.forEach((row, i) => {
+      const yy = bodyTop + i * lineHeight + lineHeight / 2;
+      ctx.fillText(row, x, yy, contentWidth);
+    });
+
+    ctx.restore();
+  }
+
+  drawBackground();
+
+  // Optional background image (same source as the player uses).
+  const bg = resolveBackgroundSource(style.bg || 'paper');
+  if (bg && bg.url) {
+    const image = new Image();
+    if (bg.crossOrigin) image.crossOrigin = bg.crossOrigin;
+    image.onload = () => {
+      try {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+        const scale = Math.max(cssWidth / image.naturalWidth, cssHeight / image.naturalHeight);
+        const dw = image.naturalWidth * scale;
+        const dh = image.naturalHeight * scale;
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(image, (cssWidth - dw) / 2, (cssHeight - dh) / 2, dw, dh);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(10, 12, 18, 0.38)';
+        ctx.fillRect(0, 0, cssWidth, cssHeight);
+        drawText();
+      } catch {
+        /* ignore background draw errors */
+      }
+    };
+    image.src = bg.url;
+  }
+
+  drawText();
+
+  return {
+    canvas,
+    destroy() { canvas.remove(); },
+  };
+}

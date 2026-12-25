@@ -1,6 +1,6 @@
 /* 시 카드 갤러리 + 시 전문 확대 뷰어 */
 
-import { createPlayer } from './player.js';
+import { createPlayer, renderFullPoemCanvas } from './player.js';
 import { countItemComments } from './data.js';
 import {
   shareVideo, downloadVideo, videoSummary, shareHint,
@@ -179,6 +179,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     dialog, close, visual, kicker, title, meta, info, date, place, genres, quote, sound,
     share, download, youtube, deleteBtn, mediaNote,
     commentForm, commentAuthor, commentInput, commentList, commentCount,
+    fullViewBtn,
   } = elements;
 
   let currentItem = null;
@@ -233,15 +234,87 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     }
   }
 
+  let fullView = false;
+  let fullViewCanvasHandle = null;
+
+  function canFullView(item) {
+    // 업로드 영상(파일 미디어)은 제외하고, 본문/인용 텍스트가 있는 시 카드·영상시는 전체보기 가능.
+    return Boolean(item && !item.media && fullViewBtn && (item.body || item.quote || item.text));
+  }
+
+  function syncFullViewButton() {
+    if (!fullViewBtn) return;
+    const enabled = canFullView(currentItem);
+    fullViewBtn.hidden = !enabled;
+    fullViewBtn.disabled = !enabled;
+    fullViewBtn.textContent = fullView ? '전체보기 닫기' : '전체보기';
+    fullViewBtn.setAttribute('aria-pressed', String(fullView));
+  }
+
+  function destroyFullViewCanvas() {
+    if (fullViewCanvasHandle) {
+      try { fullViewCanvasHandle.destroy(); } catch { /* noop */ }
+      fullViewCanvasHandle = null;
+    }
+  }
+
+  function closeFullView(opts = {}) {
+    if (!fullView) {
+      syncFullViewButton();
+      return;
+    }
+    const item = currentItem;
+    fullView = false;
+    destroyFullViewCanvas();
+    dialog.classList.remove('is-fullview');
+    visual.classList.remove('is-fullview');
+    syncFullViewButton();
+    if (opts.restore && item) {
+      // Re-open to restore the normal player (including nav handlers).
+      open(item);
+    }
+  }
+
+  function openFullView() {
+    if (!canFullView(currentItem)) return;
+    if (player) {
+      try { player.pause(); } catch { /* noop */ }
+      try { player.destroy(); } catch { /* noop */ }
+      player = null;
+    }
+    visual.replaceChildren();
+    destroyFullViewCanvas();
+    fullViewCanvasHandle = renderFullPoemCanvas(visual, currentItem, { author: currentItem.author || '' });
+    fullView = true;
+    dialog.classList.add('is-fullview');
+    visual.classList.add('is-fullview');
+    sound.disabled = true;
+    sound.textContent = '소리 켜기';
+    sound.setAttribute('aria-pressed', 'false');
+    syncFullViewButton();
+    // Scroll the visual so the top of the canvas is visible.
+    visual.scrollTop = 0;
+  }
+
+  function toggleFullView() {
+    if (!currentItem) return;
+    if (fullView) closeFullView({ restore: true });
+    else openFullView();
+  }
+
   function cleanup() {
+    fullView = false;
+    destroyFullViewCanvas();
     if (player) { player.destroy(); player = null; }
     currentItem = null;
     visual.replaceChildren();
-    dialog.classList.remove('is-video', 'is-landscape-video', 'is-portrait-video');
+    visual.classList.remove('is-fullview');
+    dialog.classList.remove('is-video', 'is-landscape-video', 'is-portrait-video', 'is-fullview');
     sound.disabled = true;
     sound.textContent = '소리 켜기';
     sound.setAttribute('aria-pressed', 'false');
     toggleUploadActions(null);
+    syncFullViewButton();
   }
 
   function open(item) {
@@ -300,6 +373,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     sound.textContent = '소리 켜기';
     sound.setAttribute('aria-pressed', 'false');
     toggleUploadActions(item);
+    syncFullViewButton();
 
     commentAuthor.value = '';
     commentInput.value = '';
@@ -331,6 +405,12 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     if (!player || !player.hasAudio) return;
     player.setMuted(!player.muted);
   });
+
+  if (fullViewBtn) {
+    fullViewBtn.addEventListener('click', () => {
+      toggleFullView();
+    });
+  }
 
   share.addEventListener('click', async () => {
     if (!currentItem || !currentItem.media) return;
