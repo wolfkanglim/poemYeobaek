@@ -130,7 +130,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
       more.textContent = '시 읽기 →';
       foot.append(count, more);
 
-      const uploaded = Boolean(item.media && item.media.id);
+      const uploaded = Boolean(item.media && (item.media.id || item.media.src || item.media.url));
       let media = null;
       if (uploaded) {
         card.classList.add('poem-card--upload');
@@ -222,14 +222,17 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
   }
 
   function toggleUploadActions(item) {
-    const uploaded = Boolean(item && item.media && item.media.id);
+    const uploaded = Boolean(item && item.media && (item.media.id || item.media.src || item.media.url));
     [share, download, youtube].forEach((button) => { if (button) button.hidden = !uploaded; });
     // 삭제는 업로드 영상뿐 아니라 모든 작품에 제공합니다.
     if (deleteBtn) deleteBtn.hidden = !item;
     if (mediaNote) {
       mediaNote.hidden = !uploaded;
+      const shared = Boolean(item && item.media && (item.media.src || item.media.url) && !item.media.id);
       mediaNote.textContent = uploaded
-        ? `${shareHint(item.media)} 원본은 이 브라우저에만 저장됩니다.`
+        ? (shared
+          ? `${shareHint(item.media)} 공유 경로에 배포된 영상입니다.`
+          : `${shareHint(item.media)} 원본은 이 브라우저에 저장되며, 공유 경로(media.src)와 poems.json을 함께 배포하면 다른 사용자도 볼 수 있습니다.`)
         : '';
     }
   }
@@ -323,7 +326,7 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     cleanup();
     currentItem = item;
 
-    const uploaded = Boolean(item.media && item.media.id);
+    const uploaded = Boolean(item.media && (item.media.id || item.media.src || item.media.url));
     const media = item.media || {};
     const portraitVideo = uploaded
       && Number(media.width) > 0 && Number(media.height) > 0

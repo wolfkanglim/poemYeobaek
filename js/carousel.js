@@ -145,7 +145,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
 
       const frame = document.createElement('div');
       frame.className = 'carousel__frame';
-      const uploaded = Boolean(item.media && item.media.id);
+      const uploaded = Boolean(item.media && (item.media.id || item.media.src || item.media.url));
       frame.addEventListener('click', () => {
         // 업로드 영상도 클릭하면 큰 화면(전체 화면 크기) 팝업 뷰어로 엽니다.
         if (!slide.classList.contains('is-active')) return;

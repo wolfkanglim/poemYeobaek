@@ -10,6 +10,7 @@
   --line-strong: rgba(201, 173, 114, 0.38);
   --ink: #ece6da;
   --muted: #9ba5b6;
+  --muted-list: #111116;
   --dim: #707a8c;
   --gold: #c9ad72;
   --gold-soft: #e2d2ad;
@@ -68,6 +69,7 @@ main,
 
 a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font: inherit; color: inherit; }
+select option, select optgroup { color: #111; background: #fff; }
 button { cursor: pointer; }
 img, canvas { display: block; max-width: 100%; }
 h1, h2, h3, h4, p { margin: 0; }
@@ -1583,6 +1585,8 @@ kbd {
   background: rgba(0, 0, 0, 0.28); resize: vertical;
 }
 .compose-field input[type="date"] { color-scheme: dark; }
+.compose-field select option,
+.compose-field select optgroup { color: #111; background: #fff; }
 .compose-multiselect { position: relative; }
 .compose-multiselect__toggle {
   width: 100%;

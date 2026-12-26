@@ -786,6 +786,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
 
   function syncLock() {
     const unlocked = isUnlocked();
+    const uploadBlock = document.querySelector('.studio__upload');
+    if (uploadBlock) uploadBlock.hidden = !unlocked;
     lockPanel.hidden = unlocked;
     body.hidden = !unlocked;
     status.textContent = unlocked ? '열림' : '잠김';
@@ -2138,7 +2140,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
         onProgress: (ratio) => setVideoStatus(`MP4 영상을 만들고 있습니다… ${Math.round(ratio * 100)}%`),
       });
       const mediaId = makeItemId();
-      const name = `${safeName(form.title)}.mp4`;
+      const name = `${safeName(form.title) || 'video'}-${mediaId.slice(-6)}.mp4`;
+      const shareSrc = `./media/videos/${name}`;
       const file = new File([result.blob], name, { type: 'video/mp4' });
       await saveVideoFile(file, { id: mediaId, name, mime: 'video/mp4' });
 
@@ -2147,6 +2150,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
         file,
         media: {
           id: mediaId,
+          src: shareSrc,
           name,
           mime: 'video/mp4',
           size: file.size,
@@ -2159,11 +2163,13 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
           savedAt: new Date().toISOString(),
         },
       };
+      // 공유(A): 배포용 MP4를 내려받아 media/videos/에 넣고 poems.json을 함께 배포합니다.
+      downloadBlob(file, name);
       makingVideo = false;
       syncVideoGate();
       const audioNote = result.hasAudio ? '배경음악 포함 · ' : '';
-      setVideoStatus(`MP4 준비 완료 (${formatBytes(file.size)}) · ${audioNote}발행하기 · 다운로드 · 공유하기를 사용할 수 있습니다.`);
-      toast('MP4 영상을 만들었습니다. 이제 발행하거나 다운로드·공유할 수 있습니다.');
+      setVideoStatus(`MP4 생성 완료 (${formatBytes(file.size)}). ${name} 파일이 다운로드되었습니다. media/videos/ 폴더에 넣고 poems.json을 함께 배포하면 다른 사용자도 볼 수 있습니다.`);
+      toast('MP4 영상을 만들었습니다. 다운로드된 MP4를 media/videos/에 넣고, 발행 후 poems.json을 배포하면 다른 사용자도 볼 수 있습니다.');
     } catch (error) {
       makingVideo = false;
       syncVideoGate();

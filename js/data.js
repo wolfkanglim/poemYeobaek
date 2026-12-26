@@ -52,9 +52,11 @@ const FALLBACK_ITEMS = [
 function normalizeMedia(value) {
   if (!value || typeof value !== 'object') return null;
   const id = String(value.id || '').trim();
-  if (!id) return null;
-  return {
-    id,
+  const src = String(value.src || value.url || '').trim();
+  if (!id && !src) return null;
+  const media = {
+    ...(id ? { id } : {}),
+    ...(src ? { src } : {}),
     name: String(value.name || ''),
     mime: String(value.mime || ''),
     size: Number(value.size) || 0,
@@ -66,6 +68,7 @@ function normalizeMedia(value) {
     thumbnail: String(value.thumbnail || ''),
     savedAt: value.savedAt || '',
   };
+  return media;
 }
 
 const VALID_ALIGNS = new Set(['left', 'center', 'right', 'justify', 'pre']);
@@ -266,7 +269,7 @@ export function deleteCatalogItem(id) {
 
 /** 카탈로그를 로컬에 발행(저장)합니다. 업로드 영상은 별도 보관합니다. */
 export function publishCatalog(items) {
-  const published = normalizeCatalog(items).filter((item) => !item.media);
+  const published = normalizeCatalog(items).filter((item) => !item.media || item.media.src || item.media.url);
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -281,7 +284,7 @@ export function publishCatalog(items) {
 
 /** 현재 발행된 카탈로그를 poems.json 파일로 다운로드합니다. */
 export function downloadCatalog(items) {
-  const published = normalizeCatalog(items).filter((item) => !item.media);
+  const published = normalizeCatalog(items).filter((item) => !item.media || item.media.src || item.media.url);
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
-/* 시 영상 플레이어 — 캔버스 2D 시 영상과 업로드한 로컬 동영상을 같은 API로 재생합니다. */
+﻿/* 시 영상 플레이어 — 캔버스 2D 시 영상과 업로드한 로컬 동영상을 같은 API로 재생합니다. */
 
-import { getVideoUrl, resolveBackgroundSource, resolveAudioSource, isCustomAudio } from './media.js';
+import { resolveVideoSource, resolveBackgroundSource, resolveAudioSource, isCustomAudio, hasVideoSource } from './media.js';
 import { drawScreenFx } from './screenfx.js';
 
 const FONT_FAMILIES = {
@@ -784,13 +784,12 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   video.addEventListener('volumechange', controller.updateMuteButton);
   video.addEventListener('canplay', () => { if (wantsPlay && !destroyed) safePlay(); });
 
-  getVideoUrl(media.id).then((url) => {
+  resolveVideoSource(media).then((url) => {
     if (!url || destroyed) return;
     video.src = url;
     if (wantsPlay) safePlay();
     controller.updateTimeline();
-  }).catch(() => { /* 저장된 파일을 읽지 못하면 포스터만 표시합니다. */ });
-
+  }).catch(() => { /* 저장된 파일이 없거나 읽지 못하면 컨트롤만 남습니다. */ });
   return {
     canvas: video,
     play() {
@@ -830,7 +829,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
  * @param {{muted?: boolean, author?: string, emptyMessage?: string}} options
  */
 export function createPlayer(container, item, options = {}) {
-  if (item.media && item.media.id) return createUploadedVideoPlayer(container, item, options);
+  if (item.media && hasVideoSource(item.media)) return createUploadedVideoPlayer(container, item, options);
 
   const style = item.style || {};
   const showTimeBar = options.showTimeBar === true

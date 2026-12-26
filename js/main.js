@@ -5,11 +5,11 @@ import { getSettings, saveSettings, clearKey, hasKey, requestAi } from './ai.js'
 import { listPoems, getPoem, savePoem, removePoem, exportPoems } from './library.js';
 import {
   loadPublished, listItemComments, addItemComment, removeItemComment,
-  loadUploads, saveUploads, makeItemId, DEFAULT_STYLE, DEFAULT_UPLOAD_MUSIC,
+  loadUploads, saveUploads, makeItemId, DEFAULT_STYLE, DEFAULT_UPLOAD_MUSIC, publishCatalog,
   deleteCatalogItem,
 } from './data.js';
 import {
-  inspectVideo, saveVideoFile, deleteVideoFile, formatLabel, safeName, inferVideoMime,
+  inspectVideo, saveVideoFile, deleteVideoFile, formatLabel, safeName, inferVideoMime, downloadBlob,
 } from './media.js';
 import { createCarousel } from './carousel.js';
 import { createGallery, createViewer } from './gallery.js';
@@ -285,7 +285,7 @@ function openPoem(item) {
 /* ---------------- 목록에서 삭제 (확인 팝업 포함) ---------------- */
 async function requestDelete(item) {
   if (!item || !confirmDialog) return;
-  const uploaded = Boolean(item.media && item.media.id);
+  const uploaded = Boolean(item.media && (item.media.id || item.media.src || item.media.url));
   const isVideo = uploaded || item.type === 'video';
   const noun = uploaded ? '동영상' : (isVideo ? '영상' : '카드');
 
@@ -303,7 +303,7 @@ async function requestDelete(item) {
     return false;
   }
 
-  if (uploaded) {
+  if (item.media && item.media.id) {
     try {
       await deleteVideoFile(item.media.id);
     } catch {
@@ -340,22 +340,32 @@ async function handleVideoUpload(file) {
   const button = $('video-upload-btn');
   const input = $('video-upload-input');
   if (!file) return;
+  if (!isUnlocked()) {
+    toast('스튜디오 비밀번호로 로그인한 후에만 영상을 공유할 수 있습니다.', true);
+    openStudio();
+    return;
+  }
   if (!isVideoFile(file)) {
-    toast('동영상 파일을 선택해 주세요.', true);
+    toast('동영상 파일만 업로드할 수 있습니다.', true);
     return;
   }
   if (button.disabled) return;
 
   button.disabled = true;
-  button.textContent = '업로드 중…';
+  button.textContent = '업로드 준비 중...';
   let savedMediaId = null;
 
   try {
-    toast('동영상을 확인하고 있습니다…');
+    toast('동영상 정보를 확인하는 중입니다.');
     const info = await inspectVideo(file);
-    if (!info.width || !info.height) throw new Error('화면이 포함된 동영상 파일을 선택해 주세요.');
+    if (!info.width || !info.height) throw new Error('동영상 크기를 읽을 수 없습니다.');
+
     const mediaId = makeItemId();
-    const mime = file.type || inferVideoMime(file.name);
+    const mime = file.type || inferVideoMime(file.name) || 'video/mp4';
+    const ext = (String(file.name || '').match(/\.([a-z0-9]+)$/i)?.[1] || (mime.includes('webm') ? 'webm' : mime.includes('quicktime') ? 'mov' : 'mp4')).toLowerCase();
+    const shareName = `${safeName(file.name) || 'video'}-${mediaId.slice(-6)}.${ext}`;
+    const shareSrc = `./media/videos/${shareName}`;
+
     await saveVideoFile(file, { id: mediaId, name: file.name, mime });
     savedMediaId = mediaId;
 
@@ -372,7 +382,8 @@ async function handleVideoUpload(file) {
       style: { ...DEFAULT_STYLE, music: selectedMusic },
       media: {
         id: mediaId,
-        name: file.name,
+        src: shareSrc,
+        name: shareName,
         mime,
         size: file.size || 0,
         duration: info.duration,
@@ -384,19 +395,23 @@ async function handleVideoUpload(file) {
       },
     };
 
+    // 공유(A): 로컬 미리보기용 업로드 목록 + 배포용 카탈로그(local catalog)에 함께 저장합니다.
     const uploads = [item, ...loadUploads()];
-    if (!saveUploads(uploads)) throw new Error('브라우저 저장 공간이 부족해 업로드 목록을 저장하지 못했습니다.');
+    if (!saveUploads(uploads)) throw new Error('동영상 정보를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.');
 
-    applyCatalog([item, ...state.catalog]);
+    const nextCatalog = [item, ...state.catalog.filter((entry) => entry.id !== item.id)];
+    publishCatalog(nextCatalog);
+    applyCatalog(nextCatalog);
+    downloadBlob(new File([file], shareName, { type: mime }), shareName);
     document.getElementById('showcase').scrollIntoView({ behavior: 'smooth' });
 
     const audioNote = info.hasAudio === false
-      ? (hasMusic ? '영상에 소리가 없어 배경 음악을 켰습니다.' : '영상에 소리가 없습니다.')
-      : (hasMusic ? '영상 소리와 배경 음악을 함께 재생합니다.' : '영상 소리만 재생합니다.');
-    toast(`${formatLabel(item.media.mime)} 업로드 완료 · ${audioNote}`);
+      ? (hasMusic ? '영상 소리는 없고 배경 음악이 재생됩니다.' : '영상에 소리가 없습니다.')
+      : (hasMusic ? '영상 소리와 배경 음악이 함께 재생됩니다.' : '영상 소리가 재생됩니다.');
+    toast(`${formatLabel(item.media.mime)} 영상 추가 완료. ${audioNote} ${shareName} 파일을 media/videos/ 폴더에 넣고 poems.json을 함께 배포하면 다른 사용자도 볼 수 있습니다.`);
   } catch (error) {
     if (savedMediaId) deleteVideoFile(savedMediaId).catch(() => { /* noop */ });
-    toast(error.message || '동영상을 업로드하지 못했습니다. MP4(H.264) 또는 WebM으로 변환해 주세요.', true);
+    toast(error.message || '동영상을 불러오지 못했습니다. MP4(H.264) 또는 WebM으로 다시 시도해 주세요.', true);
   } finally {
     button.disabled = false;
     button.textContent = '동영상 업로드';

@@ -1,4 +1,4 @@
-/* 업로드 동영상 저장소 — 원본 파일은 IndexedDB에, 카탈로그에는 가벼운 메타데이터만 저장합니다. */
+﻿/* 업로드 동영상 저장소 — 원본 파일은 IndexedDB에, 카탈로그에는 가벼운 메타데이터만 저장합니다. */
 
 const DB_NAME = 'yeobaek-media';
 const DB_VERSION = 3;
@@ -127,6 +127,23 @@ export async function getVideoUrl(id) {
   const url = URL.createObjectURL(record.blob);
   URL_CACHE.set(id, url);
   return url;
+}
+
+/** 공유(src/url) 또는 로컬 IndexedDB(id)에서 재생 가능한 동영상 URL을 찾습니다. */
+export async function resolveVideoSource(media) {
+  if (!media || typeof media !== 'object') return null;
+  const id = String(media.id || '').trim();
+  if (id) {
+    const local = await getVideoUrl(id);
+    if (local) return local;
+  }
+  const src = String(media.src || media.url || '').trim();
+  return src || null;
+}
+
+export function hasVideoSource(media) {
+  if (!media || typeof media !== 'object') return false;
+  return Boolean(String(media.id || '').trim() || String(media.src || media.url || '').trim());
 }
 
 export async function deleteVideoFile(id) {
@@ -370,12 +387,21 @@ export async function saveBackgroundFile(file) {
 
 export async function getVideoFile(item) {
   const media = item && item.media;
-  const record = await getVideoRecord(media && media.id);
-  if (!record || !record.blob) return null;
-
-  const fallbackType = (media && media.mime) || record.mime || 'video/mp4';
-  const fallbackName = (media && media.name) || record.name || `${safeName(item.title)}.mp4`;
-  return new File([record.blob], fallbackName, { type: fallbackType });
+  if (!media) return null;
+  const record = media.id ? await getVideoRecord(media.id) : null;
+  if (record && record.blob) {
+    const fallbackType = media.mime || record.mime || 'video/mp4';
+    const fallbackName = media.name || record.name || `${safeName(item && item.title)}.mp4`;
+    return new File([record.blob], fallbackName, { type: fallbackType });
+  }
+  const src = String(media.src || media.url || '').trim();
+  if (!src) return null;
+  const response = await fetch(src);
+  if (!response.ok) throw new Error('공유된 동영상 파일을 불러오지 못했습니다.');
+  const blob = await response.blob();
+  const fallbackType = media.mime || blob.type || 'video/mp4';
+  const fallbackName = media.name || `${safeName(item && item.title)}.mp4`;
+  return new File([blob], fallbackName, { type: fallbackType });
 }
 
 export function safeName(value) {
