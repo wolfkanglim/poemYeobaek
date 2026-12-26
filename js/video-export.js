@@ -1,6 +1,6 @@
 /* 스튜디오 미리보기 캔버스를 배경음악과 함께 MP4 영상 파일로 녹화합니다. */
 
-import { createPlayer } from './player.js';
+import { createPlayer, PLAYER_TIMING } from './player.js';
 import { resolveAudioSource } from './media.js';
 
 const MP4_MIME_CANDIDATES = [
@@ -16,7 +16,6 @@ const AUDIO_BITS_PER_SECOND = 128_000;
 const MUSIC_VOLUME = 0.42;
 const AMBIENT_VOLUME = 0.8;
 const MUSIC_FADE_IN = 0.6;
-const MUSIC_FADE_OUT = 2.0;
 const SILENT_MUSIC = new Set(['', 'none', 'off', 'silent']);
 
 /** 이 브라우저가 MediaRecorder로 MP4를 만들 수 있는지 확인하고 MIME을 돌려줍니다. */
@@ -60,6 +59,7 @@ function scheduleAmbient(ctx, master, kind, startAt, endAt) {
 /**
  * 선택한 배경 음악을 영상 길이만큼 재생하는 오디오 트랙을 준비합니다.
  * 파일 음악은 Web Audio로 디코딩해 루프 재생하고, 합성 음악은 같은 파형을 생성합니다.
+ * 재생 시간이 끝나기 전 MUSIC_FADEOUT 동안 페이드 아웃해 영상과 동시에 종료합니다.
  * 녹화 시작 직후 start()를 호출해 영상과 음악의 시작을 맞춥니다.
  */
 async function createExportAudio(music, duration) {
@@ -104,20 +104,24 @@ async function createExportAudio(music, duration) {
       }
     }
 
-    const endPadding = 0.2;
     const peak = music.startsWith('ambient:') ? AMBIENT_VOLUME : MUSIC_VOLUME;
-    const fadeIn = Math.min(MUSIC_FADE_IN, duration * 0.3);
-    const fadeOut = Math.min(MUSIC_FADE_OUT, duration * 0.4);
+    const musicStart = Math.min(PLAYER_TIMING.INTRO_HOLD, Math.max(0, duration - 1));
+    const fadeIn = Math.min(MUSIC_FADE_IN, Math.max(0.1, (duration - musicStart) * 0.3));
+    const fadeOut = Math.min(PLAYER_TIMING.MUSIC_FADEOUT, duration * 0.4);
 
     return {
       track: destination.stream.getAudioTracks()[0],
       start() {
         if (closed) return;
         const startAt = ctx.currentTime + 0.03;
-        const endAt = startAt + duration + endPadding;
+        const audioStart = startAt + musicStart;
+        // 선택된 재생 시간(duration)의 끝에 맞춰 배경음악을 페이드 아웃하고 영상과 함께 종료합니다.
+        const endAt = startAt + duration;
+        const fadeStart = Math.max(audioStart + fadeIn, endAt - fadeOut);
         master.gain.setValueAtTime(0, startAt);
-        master.gain.linearRampToValueAtTime(peak, startAt + fadeIn);
-        master.gain.setValueAtTime(peak, Math.max(startAt + fadeIn, endAt - fadeOut));
+        master.gain.setValueAtTime(0, audioStart);
+        master.gain.linearRampToValueAtTime(peak, audioStart + fadeIn);
+        master.gain.setValueAtTime(peak, fadeStart);
         master.gain.linearRampToValueAtTime(0, endAt);
 
         if (buffer) {
@@ -125,10 +129,10 @@ async function createExportAudio(music, duration) {
           source.buffer = buffer;
           source.loop = true;
           source.connect(master);
-          source.start(startAt);
+          source.start(audioStart);
           source.stop(endAt);
         } else {
-          scheduleAmbient(ctx, master, music.slice('ambient:'.length), startAt, endAt);
+          scheduleAmbient(ctx, master, music.slice('ambient:'.length), audioStart, endAt);
         }
       },
       close,

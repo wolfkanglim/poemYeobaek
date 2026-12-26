@@ -153,6 +153,7 @@ export function createCarousel({ root, dots, prevBtn, nextBtn, toggleBtn, soundB
       });
       const player = createPlayer(frame, item, {
         muted: true,
+        loop: false,
         showControls: true,
         alwaysShowControls: true,
         onMuteChange: syncSoundButton,

@@ -1,4 +1,4 @@
-/* 가로 영상 그리드 — 제목·지은이·핵심 구절을 담은 5초 무음 썸네일 루프 */
+/* 가로 영상 그리드 — 제목·지은이·핵심 구절을 담은 5초 무음 썸네일 (반복 없음) */
 
 import { createPlayer } from './player.js';
 
@@ -144,6 +144,7 @@ export function createLandscapeGrid({ root, countElement, items, onSelect }) {
 
       const player = createPlayer(stage, thumbnailItem, {
         muted: true,
+        loop: false,
         author,
         emptyMessage: '',
         singleLine: false,
@@ -164,7 +165,7 @@ export function createLandscapeGrid({ root, countElement, items, onSelect }) {
       foot.className = 'landscape-card__foot';
       const tag = document.createElement('span');
       tag.className = 'landscape-card__tag';
-      tag.textContent = '무음 · 5초 루프';
+      tag.textContent = '무음 · 5초 미리보기';
       const go = document.createElement('span');
       go.className = 'landscape-card__go';
       go.textContent = '전체 영상 →';

@@ -358,7 +358,8 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     const nextItem = hasNav ? navItems[(navIndex + 1) % navItems.length] : null;
 
     player = createPlayer(visual, item, {
-      muted: true,
+      muted: false,
+      loop: false,
       showControls: true,
       alwaysShowControls: true,
       onMuteChange: (isMuted) => {
@@ -369,9 +370,11 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
       onNext: nextItem ? () => open(nextItem) : undefined,
     });
     player.play();
+    if (!player.hasAudio && !player.muted) player.setMuted(true);
+    const isMuted = player.muted;
     sound.disabled = !player.hasAudio;
-    sound.textContent = '소리 켜기';
-    sound.setAttribute('aria-pressed', 'false');
+    sound.textContent = isMuted ? '소리 켜기' : '소리 끄기';
+    sound.setAttribute('aria-pressed', String(!isMuted));
     toggleUploadActions(item);
     syncFullViewButton();
 

@@ -79,6 +79,22 @@ function resolveFontSize(value, fallback, min = 8, max = 120) {
 
 const SILENT_MUSIC = new Set(['', 'none', 'off', 'silent']);
 
+/** 영상 시작·본문·끝맺음과 배경음악 페이드 아웃 타이밍(초). 미리보기·MP4 녹화가 같은 값을 씁니다. */
+export const PLAYER_TIMING = {
+  INTRO_HOLD: 2.0,
+  INTRO_MOVE: 0.9,
+  BODY_DELAY: 3.0,
+  OUTRO_HOLD: 3.0,
+  OUTRO_MOVE: 0.9,
+  MUSIC_FADEOUT: 3.0,
+};
+export const PLAY_FIXED_EXTRA = PLAYER_TIMING.INTRO_HOLD
+  + PLAYER_TIMING.INTRO_MOVE
+  + PLAYER_TIMING.BODY_DELAY
+  + PLAYER_TIMING.OUTRO_HOLD
+  + PLAYER_TIMING.OUTRO_MOVE
+  + PLAYER_TIMING.MUSIC_FADEOUT;
+
 const CONTROLLER_ICONS = {
   previous: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h2.2v12H6zM18 6v12L9.2 12z" fill="currentColor"/></svg>',
   next: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.8 6H18v12h-2.2zM6 6v12l8.8-6z" fill="currentColor"/></svg>',
@@ -142,11 +158,13 @@ export function createAmbient(kind) {
   return {
     stop() {
       try {
-        master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.35);
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
+        master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.08);
         setTimeout(() => {
           nodes.forEach((node) => { try { node.stop(); } catch { /* noop */ } });
           try { ctx.close(); } catch { /* noop */ }
-        }, 450);
+        }, 150);
       } catch { /* noop */ }
     },
   };
@@ -167,13 +185,22 @@ function createMusic(style, options = {}) {
 
   let fadeTimer = 0;
   function clearFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = 0; } }
+  /** 영상 재생 중에만 반복 재생하고, 멈출 때는 루프까지 해제해 완전히 종료합니다. */
+  function haltAudio(el) {
+    el.loop = false;
+    try {
+      el.pause();
+      el.currentTime = 0;
+    } catch { /* noop */ }
+    el.volume = volume;
+  }
   function playAudio() {
     if (!resolvedUrl) return;
     if (!audioEl) {
       audioEl = new Audio(resolvedUrl);
-      audioEl.loop = true;
       audioEl.volume = 0;
     }
+    audioEl.loop = true;
     const result = audioEl.play();
     if (result && typeof result.catch === 'function') result.catch(() => { /* autoplay blocked */ });
   }
@@ -237,17 +264,14 @@ function createMusic(style, options = {}) {
       if (ambient) { ambient.stop(); ambient = null; }
       if (audioEl) {
         const el = audioEl;
-        rampAudio(0, sec, () => {
-          try { el.pause(); } catch { /* noop */ }
-          el.volume = volume;
-        });
+        rampAudio(0, sec, () => { haltAudio(el); });
       }
     },
     stop() {
       wantsPlay = false;
       clearFade();
       if (ambient) { ambient.stop(); ambient = null; }
-      if (audioEl) { audioEl.pause(); audioEl.volume = volume; }
+      if (audioEl) haltAudio(audioEl);
     },
   };
 }
@@ -638,7 +662,7 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   // 업로드 시 확인한 오디오 트랙 정보를 우선 사용하고, 영상 소리가 있으면 음악을 살짝 낮춥니다.
   // 스튜디오에서 만든 MP4는 배경음악이 파일 안에 이미 들어 있으므로 별도로 겹쳐 재생하지 않습니다.
   let videoHasAudio = media.hasAudio !== false;
-  let muted = options.muted !== false;
+  let muted = options.muted === true;
   video.muted = muted;
   const music = createMusic(media.musicEmbedded ? {} : style, { volume: videoHasAudio ? 0.24 : 0.35 });
 
@@ -748,7 +772,15 @@ function createUploadedVideoPlayer(container, item, options = {}) {
   video.addEventListener('playing', updateAudioFlag);
   video.addEventListener('play', () => { controller.updatePlayButton(); controller.armHideTimer(); startTimelineSync(); });
   video.addEventListener('pause', () => { controller.updatePlayButton(); controller.clearHideTimer(); stopTimelineSync(); });
-  video.addEventListener('ended', () => { controller.updatePlayButton(); controller.clearHideTimer(); stopTimelineSync(); controller.updateTimeline(); });
+  video.addEventListener('ended', () => {
+    // 영상이 끝나면 별도 배경음악의 루프 재생도 함께 멈춥니다.
+    wantsPlay = false;
+    music.stop();
+    controller.updatePlayButton();
+    controller.clearHideTimer();
+    stopTimelineSync();
+    controller.updateTimeline();
+  });
   video.addEventListener('volumechange', controller.updateMuteButton);
   video.addEventListener('canplay', () => { if (wantsPlay && !destroyed) safePlay(); });
 
@@ -804,12 +836,7 @@ export function createPlayer(container, item, options = {}) {
   const showTimeBar = options.showTimeBar === true
     || (options.showTimeBar !== false && item.type === 'card');
 
-  const INTRO_HOLD = 2.0;
-  const INTRO_MOVE = 0.9;
-  const BODY_DELAY = 3.0;
-  const OUTRO_HOLD = 3.0;
-  const OUTRO_MOVE = 0.9;
-  const MUSIC_FADEOUT = 3.0;
+  const { INTRO_HOLD, INTRO_MOVE, BODY_DELAY, OUTRO_HOLD, OUTRO_MOVE, MUSIC_FADEOUT } = PLAYER_TIMING;
   const effect = normalizeEffect(style.effect);
   const screenFxState = { particles: null, type: '', count: 0, w: 0, h: 0 };
   const textAlign = normalizeAlign(style.align);
@@ -906,7 +933,7 @@ export function createPlayer(container, item, options = {}) {
   let cssWidth = 1;
   let cssHeight = 1;
   let playing = false;
-  let muted = options.muted !== false;
+  let muted = options.muted === true;
   let loopEnabled = options.loop === true;
   let elapsed = 0;
   let lastTs = null;
@@ -1815,7 +1842,10 @@ export function createPlayer(container, item, options = {}) {
         playing = false;
         cancelAnimationFrame(raf);
         pauseBackgroundVideos();
-        if (musicFadingOut) { /* let fadeout finish naturally */ } else { music.stop(); musicStarted = false; }
+        // 페이드 아웃은 종료 직전에 끝나지만, 타이머 지연 등으로 남은 음악이 있어도 영상 종료와 함께 확실히 멈춥니다.
+        music.stop();
+        musicStarted = false;
+        musicFadingOut = false;
         if (controller) {
           controller.updatePlayButton();
           controller.updateTimeline();

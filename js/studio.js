@@ -1,6 +1,6 @@
 /* 숨김 스튜디오 — 잠금 해제, 발행 설정, 실시간 미리보기, 로컬 발행 */
 
-import { createPlayer, createAmbient } from './player.js';
+import { createPlayer, createAmbient, PLAY_FIXED_EXTRA } from './player.js';
 import { mountScreenFx } from './screenfx.js';
 import { isUnlocked, tryUnlock, lock } from './auth.js';
 import { renderPoemMp4, pickMp4Mime } from './video-export.js';
@@ -904,14 +904,6 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (particleSpeedValue && particleSpeedInput) particleSpeedValue.textContent = Number(normalizeParticleSpeed(particleSpeedInput.value)).toFixed(1);
   }
 
-  const PLAY_INTRO_HOLD = 2.0;
-  const PLAY_INTRO_MOVE = 0.9;
-  const PLAY_BODY_DELAY = 3.0;
-  const PLAY_OUTRO_HOLD = 3.0;
-  const PLAY_OUTRO_MOVE = 0.9;
-  const PLAY_MUSIC_FADEOUT = 3.0;
-  const PLAY_FIXED_EXTRA = PLAY_INTRO_HOLD + PLAY_INTRO_MOVE + PLAY_BODY_DELAY + PLAY_OUTRO_HOLD + PLAY_OUTRO_MOVE + PLAY_MUSIC_FADEOUT;
-
   function calcBodyDurationFromText(text) {
     const rawLines = String(text || '').replace(/\r\n/g, '\n').split('\n');
     const lines = [];
@@ -1771,8 +1763,8 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
       canvas.appendChild(stage);
       preview.appendChild(canvas);
       sizePreview(form);
-      previewPlayer = createPlayer(stage, form, { muted: true, author: form.author });
-      // 미리보기 영상은 기본적으로 한 번만 재생하고, 플레이 버튼을 눌렀을 때만 시작합니다.
+      previewPlayer = createPlayer(stage, form, { muted: false, loop: previewLoop, author: form.author });
+      // 미리보기 영상은 소리를 기본으로 켜고, 반복 재생은 기본으로 끈 뒤 한 번만 재생합니다.
       previewPlayer.setLoop(previewLoop);
       mountPreviewController(preview);
       return;
