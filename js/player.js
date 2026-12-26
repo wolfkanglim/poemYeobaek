@@ -79,7 +79,7 @@ function resolveFontSize(value, fallback, min = 8, max = 120) {
 
 const SILENT_MUSIC = new Set(['', 'none', 'off', 'silent']);
 
-/** 영상 시작·본문·끝맺음과 배경음악 페이드 아웃 타이밍(초). 미리보기·MP4 녹화가 같은 값을 씁니다. */
+/** 영상 시작·본문·끝맺음과 페이드 아웃 타이밍(초). 미리보기·MP4 녹화가 같은 값을 씁니다. */
 export const PLAYER_TIMING = {
   INTRO_HOLD: 2.0,
   INTRO_MOVE: 0.9,
@@ -87,13 +87,16 @@ export const PLAYER_TIMING = {
   OUTRO_HOLD: 3.0,
   OUTRO_MOVE: 0.9,
   MUSIC_FADEOUT: 3.0,
+  VIDEO_FADEOUT: 3.0,
 };
+/** 종료 순서: 먼저 MUSIC_FADEOUT 동안 음악을 끄고, 그 후 VIDEO_FADEOUT 동안 화면을 검게 하여 종료합니다. */
+export const END_FADEOUT = PLAYER_TIMING.MUSIC_FADEOUT + PLAYER_TIMING.VIDEO_FADEOUT;
 export const PLAY_FIXED_EXTRA = PLAYER_TIMING.INTRO_HOLD
   + PLAYER_TIMING.INTRO_MOVE
   + PLAYER_TIMING.BODY_DELAY
   + PLAYER_TIMING.OUTRO_HOLD
   + PLAYER_TIMING.OUTRO_MOVE
-  + PLAYER_TIMING.MUSIC_FADEOUT;
+  + END_FADEOUT;
 
 const CONTROLLER_ICONS = {
   previous: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6h2.2v12H6zM18 6v12L9.2 12z" fill="currentColor"/></svg>',
@@ -156,15 +159,16 @@ export function createAmbient(kind) {
   try { master.gain.linearRampToValueAtTime(0.8, ctx.currentTime + 1.2); } catch { /* noop */ }
 
   return {
-    stop() {
+    stop(seconds = 0.08) {
+      const fade = Math.max(0.05, Number(seconds) || 0.08);
       try {
         master.gain.cancelScheduledValues(ctx.currentTime);
         master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
-        master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.08);
+        master.gain.linearRampToValueAtTime(0, ctx.currentTime + fade);
         setTimeout(() => {
           nodes.forEach((node) => { try { node.stop(); } catch { /* noop */ } });
           try { ctx.close(); } catch { /* noop */ }
-        }, 150);
+        }, Math.max(150, fade * 1000 + 70));
       } catch { /* noop */ }
     },
   };
