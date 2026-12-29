@@ -121,6 +121,7 @@ function normalizeItem(item, index) {
     place: String(item.place || '').trim(),
     genres,
     quote: String(item.quote || '').trim(),
+    keywords: String(item.keywords || '').trim(),
     createdAt: item.createdAt || new Date().toISOString(),
     style: {
       ...DEFAULT_STYLE,
@@ -311,6 +312,7 @@ export function loadDraft() {
     place: '',
     genres: [],
     quote: '',
+    keywords: '',
     ...draft,
   };
 }

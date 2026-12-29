@@ -184,7 +184,7 @@ function fillSelect(select, presets) {
 export function initStudio({ elements, toast, getCatalog, getBody, onPublished, onReset, onNewWrite }) {
   const {
     lockPanel, body, status, unlockForm, passcode, lockBtn,
-    titleInput, authorInput, bodyInput, dateInput, placeInput, genreDropdown, quoteInput, authorSaveBtn, newWriteBtn,
+    titleInput, authorInput, bodyInput, dateInput, placeInput, genreDropdown, quoteInput, keywordsInput, authorSaveBtn, newWriteBtn,
     backgroundSelect, backgroundInput, backgroundThumbs, backgroundFileInput, backgroundUploadBtn, backgroundClearBtn,
     particleSelect, particleCountInput, particleCountValue, particleDirectionSelect, particleSpeedInput, particleSpeedValue,
     musicSelect, musicInput, musicFileEl, musicFileInput, musicUploadBtn,
@@ -1002,6 +1002,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
           ? (quoteInput.value.trim() ? quoteInput.value : '')
           : quoteInput.value.trim())
         : '',
+      keywords: keywordsInput ? keywordsInput.value.trim() : '',
       type: selectedType(),
       style,
     };
@@ -1015,6 +1016,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (placeInput) placeInput.value = form.place || '';
     setGenres(form.genres);
     if (quoteInput) quoteInput.value = form.quote || '';
+    if (keywordsInput) keywordsInput.value = form.keywords || '';
     setGenrePanel(false);
     const background = form.style?.background || '';
     const savedBackgrounds = Array.isArray(form.style?.backgrounds)
@@ -1898,7 +1900,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
   });
 
   [
-    titleInput, authorInput, bodyInput, dateInput, placeInput, quoteInput,
+    titleInput, authorInput, bodyInput, dateInput, placeInput, quoteInput, keywordsInput,
     fontSelect, titleSizeSelect, authorSizeSelect, bodySizeSelect,
     borderSelect, effectSelect, durationInput,
     backgroundInput, musicSelect, musicInput,
@@ -2061,6 +2063,7 @@ export function initStudio({ elements, toast, getCatalog, getBody, onPublished, 
     if (dateInput) dateInput.value = '';
     if (placeInput) placeInput.value = '';
     if (quoteInput) quoteInput.value = '';
+    if (keywordsInput) keywordsInput.value = '';
     if (genreCustomInput) genreCustomInput.value = '';
     setGenres([]);
     setGenrePanel(false);

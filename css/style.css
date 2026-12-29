@@ -1398,6 +1398,22 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   line-height: 1.9; font-size: 14px !important;
 }
 .poem-modal__quote[hidden] { display: none; }
+.poem-modal__keywords {
+  margin: -2px 0 0;
+  padding: 0 2px;
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.poem-modal__keywords::before {
+  content: '핵심 단어 및 주석 · ';
+  color: var(--gold-soft);
+  font-weight: 500;
+}
+.poem-modal__keywords[hidden] { display: none; }
 .poem-modal__body > .btn { align-self: flex-start; }
 .poem-modal__actions { display: flex; flex-wrap: wrap; gap: 8px; align-self: flex-start; }
 .poem-modal__media-note {

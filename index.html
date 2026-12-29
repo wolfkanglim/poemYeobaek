@@ -346,6 +346,10 @@
                   <span>대표 문장 · 연 <span class="compose-field__optional">(선택)</span></span>
                   <textarea id="compose-quote" rows="2" maxlength="200" spellcheck="false" placeholder="대표적인 문장이나 연을 입력하세요. 시 카드에 제목과 함께 썸내일로 사용됩니다 "></textarea>
                 </label>
+                <label class="compose-field compose-field--wide">
+                  <span>핵심 단어 및 태그 달기 <span class="compose-field__optional">(선택)</span></span>
+                  <input id="compose-keywords" type="text" maxlength="200" placeholder="핵심 단어, 주석을 입력하세요 (예: 그리움, 귀향 · 1연의 '달'은 고향을 상징)" />
+                </label>
                 <div class="compose-field">
                   <span>글꼴 font</span>
                   <div class="compose-font-row">
@@ -740,8 +744,10 @@
             <span class="poem-modal__genres" id="poem-modal-genres"></span>
           </div>
           <blockquote class="poem-modal__quote" id="poem-modal-quote" hidden></blockquote>
+          <p class="poem-modal__keywords" id="poem-modal-keywords" hidden></p>
           <div class="poem-modal__actions">
-            <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
+            <button class="btn btn--ghost btn--sm" id="poem-modal-sound" type="button" aria-pressed="false" disabled>소리 켜기</button>
+
             <button class="btn btn--ghost btn--sm" id="poem-modal-fullview" type="button" aria-pressed="false" hidden>전체보기</button>
             <button class="btn btn--ghost btn--sm" id="poem-modal-share" type="button" hidden>공유</button>
             <button class="btn btn--ghost btn--sm" id="poem-modal-download" type="button" hidden>다운로드</button>

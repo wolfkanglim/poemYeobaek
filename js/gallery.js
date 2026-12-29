@@ -176,7 +176,7 @@ export function createGallery({ rail, items, onSelect, countElement }) {
  */
 export function createViewer({ elements, renderComments, onCommentAdded, onDelete, toast, getItems }) {
   const {
-    dialog, close, visual, kicker, title, meta, info, date, place, genres, quote, sound,
+    dialog, close, visual, kicker, title, meta, info, date, place, genres, quote, keywords, sound,
     share, download, youtube, deleteBtn, mediaNote,
     commentForm, commentAuthor, commentInput, commentList, commentCount,
     fullViewBtn,
@@ -350,6 +350,11 @@ export function createViewer({ elements, renderComments, onCommentAdded, onDelet
     applyTextAlign(quote, itemAlign);
     const quoteSize = Number(item.style && item.style.bodySize);
     quote.style.fontSize = Number.isFinite(quoteSize) && quoteSize > 0 ? `${quoteSize}px` : '';
+    const keywordsText = String(item.keywords || '').replace(/\r\n?/g, '\n').trim();
+    if (keywords) {
+      keywords.textContent = keywordsText;
+      keywords.hidden = !keywordsText;
+    }
 
     // 이전/다음 버튼은 같은 형태(영상 또는 포트레이트 카드) 목록을 순환합니다.
     const allItems = typeof getItems === 'function' ? getItems() : [];
