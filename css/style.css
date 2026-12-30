@@ -2,6 +2,7 @@
    여백 — 시를 위한 공간
    ============================================================ */
 :root {
+  color-scheme: dark;
   --bg: #070a11;
   --bg-2: #0b1019;
   --panel: rgba(17, 23, 35, 0.72);
@@ -26,7 +27,10 @@
 *::before,
 *::after { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
 
 body {
   margin: 0;
@@ -71,6 +75,7 @@ a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font: inherit; color: inherit; }
 select option, select optgroup { color: #111; background: #fff; }
 button { cursor: pointer; }
+a, button, [role="button"], input, select, textarea { touch-action: manipulation; }
 img, canvas { display: block; max-width: 100%; }
 h1, h2, h3, h4, p { margin: 0; }
 ul { margin: 0; padding: 0; list-style: none; }
@@ -100,7 +105,9 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 8px;
   transition: top 0.2s;
 }
-.skip-link:focus { top: 16px; }
+.skip-link:focus,
+.skip-link:focus-visible { top: 16px; }
+.skip-link:focus-visible { outline: 2px solid #111; outline-offset: 3px; }
 
 .container {
   width: min(1160px, 100% - 48px);
@@ -300,11 +307,11 @@ code {
   font-size: 0.98rem;
   line-height: 1.75;
   word-break: keep-all;
-  outline: none;
   transition: border-color 0.2s;
 }
 .poet-profile__input::placeholder { color: var(--dim); }
 .poet-profile__input:focus { border-color: var(--gold); }
+.poet-profile__input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 @media (max-width: 960px) {
   .hero__inner { grid-template-columns: 1fr; gap: 40px; }
   .poet-profile { justify-self: start; width: min(100%, 460px); }
@@ -435,7 +442,7 @@ code {
 @keyframes cue { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 8px); } }
 
 /* ---------------- Sections ---------------- */
-.section { padding: 110px 0; position: relative; }
+.section { padding: 110px 0; position: relative; scroll-margin-top: 88px; }
 .section--alt {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.012), rgba(255, 255, 255, 0.03));
   border-block: 1px solid var(--line);
@@ -454,6 +461,7 @@ code {
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.3;
+  text-wrap: balance;
 }
 .section__head p:not(.section__kicker) { margin-top: 14px; color: var(--muted); font-size: 0.92rem; }
 
@@ -535,7 +543,8 @@ textarea#poem-input {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 textarea#poem-input::placeholder { color: var(--dim); }
-textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(201, 173, 114, 0.07); }
+textarea#poem-input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(201, 173, 114, 0.07); }
+textarea#poem-input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .editor__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 
 .preview .segmented { margin-bottom: 16px; }
@@ -645,7 +654,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   background: rgba(0, 0, 0, 0.28);
   resize: vertical;
 }
-.comment-form input:focus, .comment-form textarea:focus { outline: none; border-color: var(--line-strong); }
+.comment-form input:focus, .comment-form textarea:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(201, 173, 114, 0.07); }
+.comment-form input:focus-visible, .comment-form textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .comment-form__foot {
   grid-column: 1 / -1;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -680,6 +690,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
  
 }
 .comment-delete:hover { color: var(--danger); }
+.comment-delete:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
 .empty-state { padding: 36px 8px; text-align: center; color: var(--dim); font-family: var(--serif); }
 
 /* ---------------- Library ---------------- */
@@ -818,7 +829,11 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  outline: none;
+}
+.carousel:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 6px;
+  border-radius: 14px;
 }
 .carousel__slide {
   position: absolute;
@@ -924,6 +939,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   border: 1px solid var(--line-strong); border-radius: 50%;
   background: transparent; transition: background 0.2s, transform 0.2s;
 }
+.carousel__dot:hover { background: rgba(201, 173, 114, 0.4); }
+.carousel__dot:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .carousel__dot.is-active { background: var(--gold); transform: scale(1.25); }
 .showcase__controls { display: flex; gap: 18px; flex-wrap: wrap; }
 .studio__upload {
@@ -1319,6 +1336,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   color: var(--ink);
   box-shadow: var(--shadow);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .poem-modal::backdrop { background: rgba(3, 5, 9, 0.78); backdrop-filter: blur(6px); }
 .poem-modal__inner { position: relative; }
@@ -1359,7 +1377,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   overflow-y: auto;
   padding: 58px 26px 26px;
 }
-.poem-modal__body { padding: 32px; display: flex; flex-direction: column; gap: 12px; }
+.poem-modal__body { padding: 32px; display: flex; flex-direction: column; gap: 12px; overscroll-behavior: contain; }
 .poem-modal__kicker { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--gold); }
 .poem-modal__body h2 { font-family: var(--serif); font-size: 1.7rem; font-weight: 600; color: var(--gold-soft); }
 .poem-modal__info {
@@ -1428,6 +1446,8 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
   border: 1px solid var(--line); border-radius: 9px;
   background: rgba(0, 0, 0, 0.28); resize: vertical;
 }
+.poem-modal__form input:focus, .poem-modal__form textarea:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(201, 173, 114, 0.07); }
+.poem-modal__form input:focus-visible, .poem-modal__form textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .poem-modal__form button { justify-self: start; }
 
 /* 영상 클릭 시 거의 전체 화면으로 확대 */
@@ -1512,7 +1532,7 @@ textarea#poem-input:focus { outline: none; border-color: var(--line-strong); box
 }
 
 #poem-modal-delete {
-  margin-left: 200px;
+  margin-left: auto;
 }
 
 /* ---------------- 삭제 확인 팝업 ---------------- */
@@ -1614,7 +1634,8 @@ kbd {
 }
 .compose-multiselect__toggle:hover { border-color: var(--line-strong); }
 .compose-multiselect__toggle:focus-visible {
-  outline: none; border-color: var(--line-strong);
+  outline: 2px solid var(--gold); outline-offset: 2px;
+  border-color: var(--line-strong);
   box-shadow: 0 0 0 3px rgba(201, 173, 114, 0.07);
 }
 .compose-multiselect__summary {
@@ -1630,6 +1651,7 @@ kbd {
   padding: 10px;
   border: 1px solid var(--line-strong); border-radius: 10px;
   background: #111723; box-shadow: var(--shadow);
+  overscroll-behavior: contain;
 }
 .compose-multiselect__panel[hidden] { display: none; }
 .compose-multiselect__options {
@@ -1776,7 +1798,10 @@ kbd {
 .compose-bg-thumb__remove:focus-visible {
   opacity: 1;
   background: rgba(120, 30, 30, 0.85);
-  outline: none;
+}
+.compose-bg-thumb__remove:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 .compose-bg-thumb:hover img,
 .compose-bg-thumb:focus-visible img { opacity: 1; transform: scale(1.04); }
